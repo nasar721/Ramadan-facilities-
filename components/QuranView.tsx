@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, Book, BookOpen, ChevronLeft, ChevronRight, Sparkles, Loader2, Info, Play, Pause, Type, Plus, Minus, Bookmark, BookmarkCheck, Trash2, Settings2, ChevronDown, ChevronUp, AlertCircle, RefreshCcw } from 'lucide-react';
 import { Surah, Ayah } from '../types';
 import { explainAyah } from '../services/geminiService';
+import { getLocalRecord, putLocalRecord } from '../storage/localDatabase';
 
 interface BookmarkItem {
   surahNumber: number;
@@ -118,6 +119,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     const saved = localStorage.getItem('quranBookmarks');
     return saved ? JSON.parse(saved) : [];
   });
+  const [bookmarksReady, setBookmarksReady] = useState(false);
 
   const t = translations[lang] || translations.en;
   const isRtl = lang === 'ar';
@@ -131,8 +133,50 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   }, [fontFamily]);
 
   useEffect(() => {
+    let active = true;
+
+    const restoreBookmarks = async () => {
+      try {
+        const savedRecord = await getLocalRecord<BookmarkItem[]>('preferences', 'quran-bookmarks');
+        if (!active) return;
+
+        if (Array.isArray(savedRecord?.value)) {
+          setBookmarks(savedRecord.value);
+        } else {
+          // Migrate the existing browser data once; never overwrite an IndexedDB copy.
+          const legacy = localStorage.getItem('quranBookmarks');
+          if (legacy) {
+            try {
+              const parsed: unknown = JSON.parse(legacy);
+              if (Array.isArray(parsed)) {
+                setBookmarks(parsed as BookmarkItem[]);
+                await putLocalRecord('preferences', 'quran-bookmarks', parsed as BookmarkItem[]);
+              }
+            } catch {
+              // Keep the app usable if an older localStorage value is malformed.
+            }
+          }
+        }
+      } catch (error) {
+        console.warn('Unable to restore Quran bookmarks from offline storage:', error);
+      } finally {
+        if (active) setBookmarksReady(true);
+      }
+    };
+
+    void restoreBookmarks();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bookmarksReady) return;
     localStorage.setItem('quranBookmarks', JSON.stringify(bookmarks));
-  }, [bookmarks]);
+    void putLocalRecord('preferences', 'quran-bookmarks', bookmarks).catch((error) => {
+      console.warn('Unable to save Quran bookmarks to offline storage:', error);
+    });
+  }, [bookmarks, bookmarksReady]);
 
   const fetchSurahs = useCallback(async () => {
     setLoading(true);
