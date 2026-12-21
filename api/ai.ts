@@ -1,13 +1,42 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
 type ApiRequest = {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
 };
 type ApiResponse = {
   status: (code: number) => ApiResponse;
   json: (body: unknown) => void;
   setHeader: (name: string, value: string) => void;
+};
+
+let limiter: Ratelimit | null = null;
+
+const getRateLimiter = (): Ratelimit => {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) throw new Error("RATE_LIMIT_NOT_CONFIGURED");
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: new Redis({ url, token }),
+      limiter: Ratelimit.slidingWindow(20, "1 h"),
+      analytics: false,
+      prefix: "ramadan-companion:ai",
+    });
+  }
+  return limiter;
+};
+
+const getClientIp = (req: ApiRequest): string => {
+  const forwarded = req.headers?.["x-forwarded-for"];
+  const realIp = req.headers?.["x-real-ip"];
+  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const fallback = Array.isArray(realIp) ? realIp[0] : realIp;
+  // Vercel supplies x-forwarded-for. Never use request-body data as an identity.
+  return (value || fallback || "unknown").split(",")[0].trim().slice(0, 80) || "unknown";
 };
 
 const ai = () => {
@@ -18,10 +47,10 @@ const ai = () => {
 
 const parseBody = (body: unknown): { action: string; input: Record<string, unknown> } => {
   const value = typeof body === "string" ? JSON.parse(body) : body;
-  if (!value || typeof value !== "object") throw new Error("طلب غير صالح.");
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("طلب غير صالح.");
   const action = (value as any).action;
   const input = (value as any).input;
-  if (typeof action !== "string" || !input || typeof input !== "object") {
+  if (typeof action !== "string" || !input || typeof input !== "object" || Array.isArray(input)) {
     throw new Error("بيانات الطلب غير مكتملة.");
   }
   if (JSON.stringify(input).length > 12000) throw new Error("حجم الطلب أكبر من المسموح.");
@@ -111,7 +140,32 @@ async function execute(action: string, input: Record<string, unknown>): Promise<
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+
   if (req.method !== "POST") return res.status(405).json({ error: "الطريقة غير مسموحة." });
+
+  const rawLength = req.headers?.["content-length"];
+  const contentLength = Number(Array.isArray(rawLength) ? rawLength[0] : rawLength);
+  if (Number.isFinite(contentLength) && contentLength > 16000) {
+    return res.status(413).json({ error: "حجم الطلب أكبر من المسموح." });
+  }
+
+  // Fail closed: do not call the paid AI provider unless shared rate limiting is configured.
+  try {
+    const rateLimit = getRateLimiter();
+    const result = await rateLimit.limit(getClientIp(req));
+    if (!result.success) {
+      const retryAfter = Math.max(1, Math.ceil((result.reset - Date.now()) / 1000));
+      res.setHeader("Retry-After", String(retryAfter));
+      return res.status(429).json({ error: "تم تجاوز الحد المسموح للطلبات. حاول لاحقًا." });
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === "RATE_LIMIT_NOT_CONFIGURED") {
+      return res.status(503).json({ error: "خدمة المساعد متوقفة مؤقتًا حتى تكتمل إعدادات الحماية." });
+    }
+    // Redis failures also fail closed so an outage cannot silently remove abuse protection.
+    return res.status(503).json({ error: "تعذر التحقق من حد الاستخدام حاليًا. حاول لاحقًا." });
+  }
 
   try {
     const { action, input } = parseBody(req.body);
