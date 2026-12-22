@@ -15,7 +15,7 @@ const isPrayerNotificationId = (id: number): boolean => {
   const slot = id % 10;
   if (slot < 0 || slot > 4) return false;
   const value = String(dateNumber).padStart(8, "0");
-  if (!/^\\d{8}$/.test(value)) return false;
+  if (!/^\d{8}$/.test(value)) return false;
   const year = Number(value.slice(0, 4));
   const month = Number(value.slice(4, 6));
   const day = Number(value.slice(6, 8));
@@ -63,11 +63,11 @@ export async function scheduleTodayPrayerNotifications(
   const [year, month, date] = day.dateKey.split("-").map(Number);
   const parsedDate = new Date(year, month - 1, date);
   if (
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(day.dateKey) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day.dateKey) ||
     parsedDate.getFullYear() !== year ||
     parsedDate.getMonth() !== month - 1 ||
     parsedDate.getDate() !== date ||
-    PRAYERS.some(prayer => !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(day.timings[prayer.key]))
+    PRAYERS.some(prayer => !/^([01]\d|2[0-3]):[0-5]\d$/.test(day.timings[prayer.key]))
   ) {
     throw new Error(lang === "ar"
       ? "بيانات التاريخ أو مواقيت الصلاة غير صالحة؛ حدّث المواقيت قبل التفعيل."
