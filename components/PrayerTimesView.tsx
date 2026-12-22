@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Bell, CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import { getLocalRecord, putLocalRecord } from "../storage/localDatabase";
+import { cancelTodayPrayerNotifications, scheduleTodayPrayerNotifications } from "../services/prayerNotifications";
 
 type PrayerName = "Fajr" | "Dhuhr" | "Asr" | "Maghrib" | "Isha";
 type PrayerTimes = Record<PrayerName, string>;
@@ -43,6 +44,8 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState("");
+  const [remindersActive, setRemindersActive] = useState(false);
+  const [reminderMessage, setReminderMessage] = useState("");
 
   const loadTimes = useCallback(async (selected: LocationSettings, forceRefresh = false) => {
     const key = `prayer:${selected.city.trim().toLowerCase()}:${selected.country.trim().toLowerCase()}:${todayKey()}`;
@@ -127,7 +130,37 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     return () => { active = false; };
   }, [loadTimes]);
 
+
+  const enableTodayReminders = async () => {
+    if (!day) return;
+    setReminderMessage("");
+    try {
+      const result = await scheduleTodayPrayerNotifications(day, lang);
+      setRemindersActive(result.scheduled > 0);
+      setReminderMessage(result.scheduled > 0
+        ? (isRtl ? "تم تفعيل " + result.scheduled + " تنبيه/تنبيهات لليوم فقط. " + (result.skipped ? "تم تجاوز الصلوات التي مضى وقتها." : "") : result.scheduled + " reminders scheduled for today only. " + (result.skipped ? "Past prayer times were skipped." : ""))
+        : (isRtl ? "لا توجد مواقيت متبقية اليوم لجدولة تنبيهات لها." : "There are no remaining prayer times to remind you about today."));
+    } catch (notificationError) {
+      setRemindersActive(false);
+      setReminderMessage(notificationError instanceof Error ? notificationError.message : (isRtl ? "تعذر إعداد التنبيهات." : "Could not set up reminders."));
+    }
+  };
+
+  const disableTodayReminders = async () => {
+    try {
+      await cancelTodayPrayerNotifications();
+      setRemindersActive(false);
+      setReminderMessage(isRtl ? "تم إلغاء تنبيهات الصلاة المجدولة لهذا اليوم." : "Today's scheduled prayer reminders were cancelled.");
+    } catch (notificationError) {
+      setReminderMessage(notificationError instanceof Error ? notificationError.message : (isRtl ? "تعذر إلغاء التنبيهات." : "Could not cancel reminders."));
+    }
+  };
+
   const saveLocation = () => {
+    void cancelTodayPrayerNotifications().catch(notificationError => console.warn("Unable to cancel old prayer reminders:", notificationError));
+    setRemindersActive(false);
+    setReminderMessage("");
+
     const city = cityInput.trim();
     const country = countryInput.trim();
     if (!city || !country) {
@@ -195,9 +228,14 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
         </>
       )}
 
-      <div className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4 text-sm text-slate-300">
-        <div className="flex items-center gap-2 font-bold text-sky-200"><Bell size={16} />{isRtl ? "التنبيهات المحلية" : "Local reminders"}</div>
-        <p className="mt-2 text-slate-400">{isRtl ? "لم تُفعّل التنبيهات بعد. ستُضاف بعد اختبار صلاحيات Android والويب، ولن تُجدول أي إشعارات دون موافقتك." : "Notifications are not enabled yet. They will be added after Android and web permission testing, and nothing will be scheduled without your consent."}</p>
+      <div className="rounded-2xl border border-sky-400/20 bg-sky-400/5 p-4 text-sm text-slate-300 space-y-3">
+        <div className="flex items-center gap-2 font-bold text-sky-200"><Bell size={16} />{isRtl ? "تنبيهات الصلاة المحلية" : "Local prayer reminders"}</div>
+        <p className="text-slate-400">{isRtl ? "اختياري: يمكنك جدولة تنبيهات المواقيت المتبقية لهذا اليوم على Android فقط. سيطلب التطبيق الإذن بعد ضغطك، ولا يستخدم التنبيهات المتكررة أو صلاحية المنبه الدقيق." : "Optional: schedule reminders for the remaining prayer times today on Android only. Permission is requested only after you tap the button. Repeating notifications and exact-alarm permission are not used."}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void enableTodayReminders()} disabled={!day || loading} className="rounded-xl bg-sky-300 px-4 py-2.5 font-bold text-slate-950 disabled:opacity-50">{isRtl ? "تفعيل تنبيهات اليوم" : "Enable reminders for today"}</button>
+          <button type="button" onClick={() => void disableTodayReminders()} disabled={!remindersActive} className="rounded-xl border border-slate-600 px-4 py-2.5 font-semibold text-slate-200 disabled:opacity-50">{isRtl ? "إلغاء التنبيهات" : "Cancel reminders"}</button>
+        </div>
+        {reminderMessage && <p role="status" aria-live="polite" className="text-xs leading-6 text-sky-100">{reminderMessage}</p>}
       </div>
     </section>
   );
