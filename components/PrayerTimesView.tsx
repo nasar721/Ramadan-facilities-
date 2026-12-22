@@ -174,7 +174,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     setLastUpdated("");
     setError("");
     setLocation(selected);
-    void loadTimes(selected, true);
+    void loadTimes(selected);
   };
 
   return (
