@@ -38,7 +38,9 @@ const translations = {
     saved: "Saved recipes",
     savedEmpty: "Your saved recipes will appear here.",
     savedOk: "Recipe saved offline",
-    removeSaved: "Remove saved recipe"
+    removeSaved: "Remove saved recipe",
+    saveError: "Could not save this recipe locally.",
+    removeError: "Could not remove this saved recipe."
   },
   ar: {
     subtitle: "أكل واعي",
@@ -62,7 +64,9 @@ const translations = {
     saved: "الوصفات المحفوظة",
     savedEmpty: "ستظهر وصفاتك المحفوظة هنا.",
     savedOk: "حُفظت الوصفة دون إنترنت",
-    removeSaved: "حذف الوصفة المحفوظة"
+    removeSaved: "حذف الوصفة المحفوظة",
+    saveError: "تعذر حفظ الوصفة محليًا. حاول مرة أخرى.",
+    removeError: "تعذر حذف الوصفة المحفوظة. حاول مرة أخرى."
   }
 };
 
@@ -90,20 +94,32 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const saveCurrentRecipe = async () => {
     if (!recipe) return;
     const id = `${mealType}:${recipe.name.trim().toLocaleLowerCase()}`;
-    const record = await putLocalRecord<SavedRecipe>('saved-recipes', id, { mealType, recipe });
-    setSavedRecipes(previous => [record, ...previous.filter(item => item.id !== id)]);
-    setSavedRecipeIds(previous => new Set([...previous, id]));
-    setSaveMessage(t.savedOk);
+    setSaveMessage('');
+    try {
+      const record = await putLocalRecord<SavedRecipe>('saved-recipes', id, { mealType, recipe });
+      setSavedRecipes(previous => [record, ...previous.filter(item => item.id !== id)]);
+      setSavedRecipeIds(previous => new Set([...previous, id]));
+      setSaveMessage(t.savedOk);
+    } catch (error) {
+      console.warn('Unable to save recipe locally:', error);
+      setSaveMessage(t.saveError);
+    }
   };
 
   const removeSavedRecipe = async (id: string) => {
-    await deleteLocalRecord('saved-recipes', id);
-    setSavedRecipes(previous => previous.filter(item => item.id !== id));
-    setSavedRecipeIds(previous => {
-      const next = new Set(previous);
-      next.delete(id);
-      return next;
-    });
+    setSaveMessage('');
+    try {
+      await deleteLocalRecord('saved-recipes', id);
+      setSavedRecipes(previous => previous.filter(item => item.id !== id));
+      setSavedRecipeIds(previous => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
+    } catch (error) {
+      console.warn('Unable to remove saved recipe:', error);
+      setSaveMessage(t.removeError);
+    }
   };
 
 
@@ -324,7 +340,7 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
                 </button>
                 </div>
               </div>
-              {saveMessage && <p role="status" className="text-xs text-emerald-300 mb-4">{saveMessage}</p>}
+              {saveMessage && <p role="status" aria-live="polite" className={`text-xs mb-4 ${saveMessage === t.savedOk ? "text-emerald-300" : "text-rose-300"}`}>{saveMessage}</p>}
               
               <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight relative z-10">{recipe.name}</h2>
               <p className="text-xl text-slate-400 leading-relaxed mb-12 font-light relative z-10">
