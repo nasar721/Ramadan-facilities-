@@ -1,7 +1,8 @@
 /**
  * Offline-first persistence for the web/PWA runtime.
  *
- * Android will use the same repository contract with a SQLite adapter.
+ * The current web and Android WebView builds both use IndexedDB. A native SQLite
+ * adapter is not included yet; add one explicitly before claiming native SQLite storage.
  * Do not store authentication tokens, API keys, or other secrets here.
  */
 
