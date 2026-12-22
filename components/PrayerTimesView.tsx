@@ -169,6 +169,10 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       return;
     }
     const selected = { city, country };
+    // Do not leave the previous city's schedule visible or schedulable if this fetch fails.
+    setDay(null);
+    setLastUpdated("");
+    setError("");
     setLocation(selected);
     void loadTimes(selected, true);
   };
