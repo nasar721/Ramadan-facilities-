@@ -15,6 +15,7 @@ export const LOCAL_STORES = [
   "prayer-times",
   "weekly-meal-plans",
   "shopping-lists",
+  "quran-cache",
 ] as const;
 
 export type LocalStoreName = (typeof LOCAL_STORES)[number];
@@ -26,7 +27,7 @@ export interface LocalRecord<T> {
 }
 
 const DATABASE_NAME = "ramadan-companion";
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 let databasePromise: Promise<IDBDatabase> | undefined;
 
