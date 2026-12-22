@@ -41,7 +41,11 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
   const ar = lang === "ar";
   const today = dateKey(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
-  const [type, setType] = useState<MealType>("Iftar");
+  const [type, setType] = useState<MealType>(mealType);
+
+  useEffect(() => {
+    setType(mealType);
+  }, [mealType]);
   const [title, setTitle] = useState("");
   const [plan, setPlan] = useState<MealPlanItem[]>([]);
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
