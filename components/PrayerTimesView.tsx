@@ -65,6 +65,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       }
     }
 
+    if (requestId !== requestSequence.current) return;
     setLoading(true);
     try {
       const params = new URLSearchParams({ city: selected.city.trim(), country: selected.country.trim() });
@@ -100,7 +101,9 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       setLastUpdated(record.fetchedAt);
       try {
         await putLocalRecord("prayer-times", key, record);
-        await putLocalRecord("preferences", "prayer-location", selected);
+        if (requestId === requestSequence.current) {
+          await putLocalRecord("preferences", "prayer-location", selected);
+        }
       } catch (storageError) {
         console.warn("Unable to cache prayer times:", storageError);
       }
