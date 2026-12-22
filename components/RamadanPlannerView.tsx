@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, Circle, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Circle, ListChecks, Plus, Trash2, Pencil, X } from 'lucide-react';
 import { deleteLocalRecord, listLocalRecords, putLocalRecord, LocalRecord } from '../storage/localDatabase';
 
 interface Props { lang: 'ar' | 'en' }
@@ -21,7 +21,7 @@ const copy = {
   ar: {
     eyebrow: 'خطوة صغيرة كل يوم', title: 'خطتي الرمضانية',
     description: 'أضف أهدافك ومهامك وتابع إنجازك. تُحفظ بياناتك على هذا الجهاز وتعمل دون اتصال.',
-    daily: 'مهام يومية', weekly: 'أهداف أسبوعية', add: 'إضافة مهمة',
+    daily: 'مهام يومية', weekly: 'أهداف أسبوعية', add: 'إضافة مهمة', edit: 'تعديل المهمة', update: 'حفظ التعديلات', cancel: 'إلغاء',
     placeholder: 'اكتب المهمة أو الهدف...', date: 'التاريخ', save: 'حفظ المهمة',
     done: 'مكتملة', pending: 'قيد الإنجاز', empty: 'لا توجد مهام بعد. أضف أول مهمة لتبدأ.',
     today: 'إنجاز اليوم', week: 'إنجاز الأسبوع', delete: 'حذف المهمة',
@@ -31,7 +31,7 @@ const copy = {
   en: {
     eyebrow: 'Small steps, every day', title: 'My Ramadan Plan',
     description: 'Add goals and tasks, then track your progress. Your data is stored on this device and works offline.',
-    daily: 'Daily tasks', weekly: 'Weekly goals', add: 'Add task',
+    daily: 'Daily tasks', weekly: 'Weekly goals', add: 'Add task', edit: 'Edit task', update: 'Save changes', cancel: 'Cancel',
     placeholder: 'Write a task or goal...', date: 'Date', save: 'Save task',
     done: 'Completed', pending: 'In progress', empty: 'No tasks yet. Add your first task to get started.',
     today: "Today's progress", week: "This week's progress", delete: 'Delete task',
@@ -47,6 +47,7 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayLocal());
   const [period, setPeriod] = useState<'daily' | 'weekly'>('daily');
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -59,16 +60,34 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
     return () => { active = false; };
   }, [t.loadError]);
 
+  const resetForm = () => {
+    setTitle('');
+    setDate(todayLocal());
+    setPeriod('daily');
+    setEditingId(null);
+  };
+
+  const startEditing = (record: LocalRecord<PlannerTask>) => {
+    setEditingId(record.id);
+    setTitle(record.value.title);
+    setDate(record.value.date);
+    setPeriod(record.value.period);
+    setError('');
+  };
+
   const addTask = async (event: React.FormEvent) => {
     event.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
-    const id = globalThis.crypto?.randomUUID?.() ?? `task-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const task: PlannerTask = { title: cleanTitle, date, period, completed: false, createdAt: new Date().toISOString() };
+    const id = editingId ?? (globalThis.crypto?.randomUUID?.() ?? `task-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const existing = editingId ? tasks.find(item => item.id === editingId)?.value : undefined;
+    const task: PlannerTask = { title: cleanTitle, date, period, completed: existing?.completed ?? false, createdAt: existing?.createdAt ?? new Date().toISOString() };
     try {
       const saved = await putLocalRecord('tasks', id, task);
-      setTasks(previous => [saved, ...previous]);
-      setTitle('');
+      setTasks(previous => editingId
+        ? previous.map(item => item.id === id ? saved : item)
+        : [saved, ...previous]);
+      resetForm();
       setError('');
     } catch { setError(t.saveError); }
   };
@@ -120,6 +139,7 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
             <p className={`break-words ${item.value.completed ? 'line-through text-slate-500' : 'text-slate-200'}`}>{item.value.title}</p>
             <p className="text-xs text-slate-500 mt-1">{item.value.date}</p>
           </div>
+          <button type="button" onClick={() => startEditing(item)} aria-label={t.edit} title={t.edit} className="p-2 text-slate-500 hover:text-sky-300"><Pencil size={16} /></button>
           <button type="button" onClick={() => void removeTask(item.id)} aria-label={t.delete} title={t.delete} className="p-2 text-slate-500 hover:text-rose-400"><Trash2 size={16} /></button>
         </div>
       ))}
@@ -148,13 +168,16 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
       </div>
 
       <form onSubmit={addTask} className="rounded-3xl border border-sky-400/20 bg-slate-800/40 p-5 md:p-6 space-y-4">
-        <h3 className="font-bold text-white flex items-center gap-2"><Plus size={18} className="text-sky-300" />{t.add}</h3>
+        <h3 className="font-bold text-white flex items-center gap-2">{editingId ? <Pencil size={18} className="text-sky-300" /> : <Plus size={18} className="text-sky-300" />}{editingId ? t.edit : t.add}</h3>
         <input value={title} onChange={event => setTitle(event.target.value)} maxLength={160} required placeholder={t.placeholder} className="w-full rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 text-white outline-none focus:border-sky-400" />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="space-y-2 text-sm text-slate-400"><span>{t.date}</span><input type="date" value={date} onChange={event => setDate(event.target.value)} required className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-white" /></label>
           <label className="space-y-2 text-sm text-slate-400"><span>{lang === 'ar' ? 'نوع الهدف' : 'Goal type'}</span><select value={period} onChange={event => setPeriod(event.target.value as 'daily' | 'weekly')} className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-white"><option value="daily">{t.daily}</option><option value="weekly">{t.weekly}</option></select></label>
         </div>
-        <button type="submit" disabled={!title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-400 px-6 py-3 font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50"><Plus size={17} />{t.save}</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={!title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-400 px-6 py-3 font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50">{editingId ? <Check size={17} /> : <Plus size={17} />}{editingId ? t.update : t.save}</button>
+          {editingId && <button type="button" onClick={resetForm} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-600 px-5 py-3 font-semibold text-slate-300 hover:bg-slate-700"><X size={17} />{t.cancel}</button>}
+        </div>
         {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       </form>
 
