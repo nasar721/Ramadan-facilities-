@@ -733,8 +733,8 @@ const QuranView: React.FC<Props> = ({ lang }) => {
             <p className="text-xl text-slate-400 italic">"{selectedSurah.englishNameTranslation}"</p>
             <p className="text-xs text-slate-500">
               {isRtl
-                ? 'مصدر النص القرآني: AlQuran Cloud • الترجمة الإنجليزية: Marmaduke Pickthall'
-                : 'Quran text: AlQuran Cloud • English translation: Marmaduke Pickthall'}
+                ? 'مصدر النص القرآني: AlQuran Cloud • الترجمة الإنجليزية: Mohammed Marmaduke William Pickthall'
+                : 'Quran text: AlQuran Cloud • English translation: Mohammed Marmaduke William Pickthall'}
             </p>
           </div>
 
