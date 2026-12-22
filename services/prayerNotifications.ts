@@ -1,7 +1,21 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
-const PRAYER_NOTIFICATION_IDS = [72001, 72002, 72003, 72004, 72005];
+const PRAYER_NOTIFICATION_ID_MIN = 200000000;
+const PRAYER_NOTIFICATION_ID_MAX = 2200000000;
+
+const idsForDate = (dateKey: string): number[] => {
+  const dateNumber = Number(dateKey.replace(/-/g, ""));
+  return [0, 1, 2, 3, 4].map(index => dateNumber * 10 + index);
+};
+
+const isPrayerNotificationId = (id: number): boolean =>
+  id >= PRAYER_NOTIFICATION_ID_MIN && id <= PRAYER_NOTIFICATION_ID_MAX;
+
+const todayKey = (): string => {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+};
 
 type PrayerDay = {
   dateKey: string;
@@ -45,16 +59,20 @@ export async function scheduleTodayPrayerNotifications(
       : "Notification permission was not granted. You can enable it in device settings.");
   }
 
-  await LocalNotifications.cancel({
-    notifications: PRAYER_NOTIFICATION_IDS.map(id => ({ id })),
-  });
+  const pending = await LocalNotifications.getPending();
+  const ownedPending = pending.notifications.filter(notification => isPrayerNotificationId(notification.id));
+  if (ownedPending.length > 0) {
+    await LocalNotifications.cancel({
+      notifications: ownedPending.map(notification => ({ id: notification.id })),
+    });
+  }
 
   const [year, month, date] = day.dateKey.split("-").map(Number);
   const now = new Date();
   const notifications = PRAYERS.map((prayer, index) => {
     const [hour, minute] = day.timings[prayer.key].split(":").map(Number);
     const at = new Date(year, month - 1, date, hour, minute, 0, 0);
-    return { prayer, at, id: PRAYER_NOTIFICATION_IDS[index] };
+    return { prayer, at, id: idsForDate(day.dateKey)[index] };
   }).filter(item => Number.isFinite(item.at.getTime()) && item.at.getTime() > now.getTime());
 
   if (notifications.length > 0) {
@@ -76,15 +94,18 @@ export async function scheduleTodayPrayerNotifications(
 
 export async function cancelTodayPrayerNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
-  await LocalNotifications.cancel({
-    notifications: PRAYER_NOTIFICATION_IDS.map(id => ({ id })),
-  });
+  const pending = await LocalNotifications.getPending();
+  const ownedPending = pending.notifications.filter(notification => isPrayerNotificationId(notification.id));
+  if (ownedPending.length > 0) {
+    await LocalNotifications.cancel({
+      notifications: ownedPending.map(notification => ({ id: notification.id })),
+    });
+  }
 }
 
 export async function hasPendingPrayerNotifications(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
+  const todayIds = idsForDate(todayKey());
   const pending = await LocalNotifications.getPending();
-  return pending.notifications.some(notification =>
-    PRAYER_NOTIFICATION_IDS.includes(notification.id),
-  );
+  return pending.notifications.some(notification => todayIds.includes(notification.id));
 }
