@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ShoppingBasket, Plus, Trash2, Check, ListPlus } from "lucide-react";
 import { listLocalRecords, putLocalRecord, deleteLocalRecord, LocalRecord } from "../storage/localDatabase";
 import { RamadanRecipe } from "../types";
@@ -53,6 +53,8 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const weekStart = useMemo(() => mondayOf(selectedDate), [selectedDate]);
+  const activeWeekRef = useRef(weekStart);
+  activeWeekRef.current = weekStart;
   const weekEnd = addDays(weekStart, 6);
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const labels = ar
@@ -78,12 +80,18 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
   }, [weekStart, ar]);
 
   const savePlan = async (items: MealPlanItem[]) => {
+    const targetWeek = weekStart;
     try {
-      await putLocalRecord<WeekPlan>("weekly-meal-plans", weekStart, { weekStart, items });
-      setPlan(items);
-      setError("");
+      await putLocalRecord<WeekPlan>("weekly-meal-plans", targetWeek, { weekStart: targetWeek, items });
+      // A completed write for an older week must not replace the currently displayed week.
+      if (activeWeekRef.current === targetWeek) {
+        setPlan(items);
+        setError("");
+      }
     } catch {
-      setError(ar ? "تعذر حفظ الخطة. تحقق من مساحة التخزين ثم أعد المحاولة." : "Could not save the plan. Check local storage and try again.");
+      if (activeWeekRef.current === targetWeek) {
+        setError(ar ? "تعذر حفظ الخطة. تحقق من مساحة التخزين ثم أعد المحاولة." : "Could not save the plan. Check local storage and try again.");
+      }
     }
   };
 
@@ -99,7 +107,7 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
 
   const addMeal = () => {
     const value = title.trim();
-    if (!value) return;
+    if (loading || !value) return;
     void savePlan([...plan, { id: makeId(), date: selectedDate, mealType: type, title: value }]);
     setTitle("");
   };
@@ -180,7 +188,7 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
         <label className="space-y-1 text-xs text-slate-400">{t.mealName}
           <input value={title} onChange={event => setTitle(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addMeal(); }} placeholder={t.mealName} className="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white" />
         </label>
-        <button type="button" onClick={addMeal} disabled={!title.trim()} className="self-end rounded-xl bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40"><Plus size={16} className="inline" /> {t.add}</button>
+        <button type="button" onClick={addMeal} disabled={loading || !title.trim()} className="self-end rounded-xl bg-amber-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-40"><Plus size={16} className="inline" /> {t.add}</button>
       </div>
 
       {loading ? <p className="text-sm text-slate-400">{ar ? "جارٍ تحميل الخطة..." : "Loading plan..."}</p> : (
