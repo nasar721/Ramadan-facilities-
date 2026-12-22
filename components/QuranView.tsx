@@ -32,6 +32,42 @@ const ARABIC_FONTS = [
   { id: 'font-lateef', name: 'Lateef (Script)', nameAr: 'خط لطيف (رقيق)' },
 ];
 
+const safeReadLocal = (key: string): string | null => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+
+const safeWriteLocal = (key: string, value: string): void => {
+  try { localStorage.setItem(key, value); } catch (error) {
+    console.warn('Unable to persist Quran display preference:', error);
+  }
+};
+
+const readFontScale = (): number => {
+  const saved = Number(safeReadLocal('quranFontSizeScale'));
+  return Number.isFinite(saved) && saved >= 0.7 && saved <= 2 ? saved : 1;
+};
+
+const readFontFamily = (): string => {
+  const saved = safeReadLocal('quranFontFamily');
+  return ARABIC_FONTS.some(font => font.id === saved) ? saved! : 'font-cairo';
+};
+
+const isBookmarkItem = (value: unknown): value is BookmarkItem => {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<BookmarkItem>;
+  return Number.isInteger(item.surahNumber) && typeof item.surahName === 'string' &&
+    Number.isInteger(item.ayahNumberInSurah) && Number.isInteger(item.ayahAbsoluteNumber) &&
+    typeof item.text === 'string' && typeof item.translation === 'string';
+};
+
+const parseBookmarks = (raw: string | null): BookmarkItem[] => {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isBookmarkItem) : [];
+  } catch { return []; }
+};
+
 const translations = {
   en: {
     title: "Holy Quran",
@@ -112,20 +148,9 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   const [audioLoadingId, setAudioLoadingId] = useState<number | null>(null);
   const [isSurahPlaying, setIsSurahPlaying] = useState(false);
 
-  const [fontSizeScale, setFontSizeScale] = useState(() => {
-    const saved = localStorage.getItem('quranFontSizeScale');
-    return saved ? parseFloat(saved) : 1.0;
-  });
-
-  const [fontFamily, setFontFamily] = useState(() => {
-    const saved = localStorage.getItem('quranFontFamily');
-    return saved || 'font-cairo'; 
-  });
-
-  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
-    const saved = localStorage.getItem('quranBookmarks');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [fontSizeScale, setFontSizeScale] = useState(readFontScale);
+  const [fontFamily, setFontFamily] = useState(readFontFamily);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => parseBookmarks(safeReadLocal('quranBookmarks')));
   const [bookmarksReady, setBookmarksReady] = useState(false);
   const [readingProgress, setReadingProgress] = useState<ReadingProgress | null>(null);
 
@@ -154,11 +179,11 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   const isRtl = lang === 'ar';
 
   useEffect(() => {
-    localStorage.setItem('quranFontSizeScale', fontSizeScale.toString());
+    safeWriteLocal('quranFontSizeScale', fontSizeScale.toString());
   }, [fontSizeScale]);
 
   useEffect(() => {
-    localStorage.setItem('quranFontFamily', fontFamily);
+    safeWriteLocal('quranFontFamily', fontFamily);
   }, [fontFamily]);
 
   useEffect(() => {
@@ -173,17 +198,10 @@ const QuranView: React.FC<Props> = ({ lang }) => {
           setBookmarks(savedRecord.value);
         } else {
           // Migrate the existing browser data once; never overwrite an IndexedDB copy.
-          const legacy = localStorage.getItem('quranBookmarks');
-          if (legacy) {
-            try {
-              const parsed: unknown = JSON.parse(legacy);
-              if (Array.isArray(parsed)) {
-                setBookmarks(parsed as BookmarkItem[]);
-                await putLocalRecord('preferences', 'quran-bookmarks', parsed as BookmarkItem[]);
-              }
-            } catch {
-              // Keep the app usable if an older localStorage value is malformed.
-            }
+          const legacy = parseBookmarks(safeReadLocal('quranBookmarks'));
+          if (legacy.length > 0) {
+            setBookmarks(legacy);
+            await putLocalRecord('preferences', 'quran-bookmarks', legacy);
           }
         }
       } catch (error) {
@@ -201,7 +219,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
   useEffect(() => {
     if (!bookmarksReady) return;
-    localStorage.setItem('quranBookmarks', JSON.stringify(bookmarks));
+    safeWriteLocal('quranBookmarks', JSON.stringify(bookmarks));
     void putLocalRecord('preferences', 'quran-bookmarks', bookmarks).catch((error) => {
       console.warn('Unable to save Quran bookmarks to offline storage:', error);
     });
