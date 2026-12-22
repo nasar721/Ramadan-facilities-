@@ -2,7 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 const PRAYER_NOTIFICATION_ID_MIN = 200000000;
-const PRAYER_NOTIFICATION_ID_MAX = 2200000000;
+const PRAYER_NOTIFICATION_ID_MAX = 2147483647;
 
 const idsForDate = (dateKey: string): number[] => {
   const dateNumber = Number(dateKey.replace(/-/g, ""));
@@ -107,5 +107,13 @@ export async function hasPendingPrayerNotifications(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const todayIds = idsForDate(todayKey());
   const pending = await LocalNotifications.getPending();
+  const stale = pending.notifications.filter(notification =>
+    isPrayerNotificationId(notification.id) && !todayIds.includes(notification.id),
+  );
+  if (stale.length > 0) {
+    await LocalNotifications.cancel({
+      notifications: stale.map(notification => ({ id: notification.id })),
+    });
+  }
   return pending.notifications.some(notification => todayIds.includes(notification.id));
 }
