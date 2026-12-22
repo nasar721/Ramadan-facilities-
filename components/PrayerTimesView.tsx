@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Bell, CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import { getLocalRecord, putLocalRecord } from "../storage/localDatabase";
-import { cancelTodayPrayerNotifications, scheduleTodayPrayerNotifications } from "../services/prayerNotifications";
+import { cancelTodayPrayerNotifications, hasPendingPrayerNotifications, scheduleTodayPrayerNotifications } from "../services/prayerNotifications";
 
 type PrayerName = "Fajr" | "Dhuhr" | "Asr" | "Maghrib" | "Isha";
 type PrayerTimes = Record<PrayerName, string>;
@@ -127,6 +127,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       void loadTimes(selected);
     };
     void initialize();
+    void hasPendingPrayerNotifications().then(setRemindersActive).catch(notificationError => console.warn("Unable to read pending prayer reminders:", notificationError));
     return () => { active = false; };
   }, [loadTimes]);
 
