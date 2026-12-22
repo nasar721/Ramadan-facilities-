@@ -165,7 +165,18 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     let active = true;
     getLocalRecord<ReadingProgress>('reading-progress', 'last-read')
       .then(record => {
-        if (active && record?.value) setReadingProgress(record.value);
+        if (active && record?.value) {
+          const stored = record.value as ReadingProgress & { ayahNumber?: number };
+          const restored: ReadingProgress = {
+            surah: stored.surah,
+            ayahNumberInSurah: stored.ayahNumberInSurah ?? stored.ayahNumber ?? 1,
+            updatedAt: stored.updatedAt
+          };
+          setReadingProgress(restored);
+          if (stored.ayahNumberInSurah === undefined) {
+            await putLocalRecord('reading-progress', 'last-read', restored);
+          }
+        }
       })
       .catch(error => console.warn('Unable to restore Quran reading progress:', error));
     return () => { active = false; };
@@ -291,6 +302,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     setExpandedTafsirIds(new Set());
 
     let hasCachedContent = false;
+    let scrollTargetAbsoluteNumber: number | undefined;
     try {
       const cached = await getLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`);
       if (cached?.value && Array.isArray(cached.value.ayahs) &&
@@ -298,6 +310,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
           cached.value.ayahs.length === surah.numberOfAyahs) {
         setAyahs(cached.value.ayahs);
         setTranslationsAyahs(cached.value.translationsAyahs);
+        scrollTargetAbsoluteNumber = cached.value.ayahs.find(item => item.numberInSurah === targetAyahNumberInSurah)?.number;
         hasCachedContent = true;
         await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
       }
@@ -321,6 +334,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
       setAyahs(arData.data.ayahs);
       setTranslationsAyahs(enData.data.ayahs);
+      scrollTargetAbsoluteNumber = arData.data.ayahs.find((item: Ayah) => item.numberInSurah === targetAyahNumberInSurah)?.number;
       await putLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`, {
         surah,
         ayahs: arData.data.ayahs,
@@ -337,8 +351,9 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
     if (targetAyahNumberInSurah) {
       window.setTimeout(() => {
-        const targetAyah = ayahs.find(item => item.numberInSurah === targetAyahNumberInSurah);
-        const element = document.getElementById(`ayah-${targetAyah?.number ?? ''}`);
+        const element = scrollTargetAbsoluteNumber
+          ? document.getElementById(`ayah-${scrollTargetAbsoluteNumber}`)
+          : null;
         element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 500);
     }
@@ -716,6 +731,11 @@ const QuranView: React.FC<Props> = ({ lang }) => {
           <div className="text-center space-y-4 mb-12">
             <h2 className="font-amiri text-5xl text-amber-200">{selectedSurah.name}</h2>
             <p className="text-xl text-slate-400 italic">"{selectedSurah.englishNameTranslation}"</p>
+            <p className="text-xs text-slate-500">
+              {isRtl
+                ? 'مصدر النص القرآني: AlQuran Cloud • الترجمة الإنجليزية: Marmaduke Pickthall'
+                : 'Quran text: AlQuran Cloud • English translation: Marmaduke Pickthall'}
+            </p>
           </div>
 
           <div className="space-y-12">
