@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import type { VerseInspiration, RamadanGreeting, RamadanRecipe } from "../types";
 
 type AiAction = "explainAyah" | "generateGreeting" | "generateGreetingImage" | "getRecipeSuggestion";
@@ -7,7 +8,21 @@ async function requestAi<T>(action: AiAction, input: Record<string, unknown>): P
     throw new Error("هذه الميزة تحتاج إلى اتصال بالإنترنت. يمكنك متابعة استخدام الأدوات المحفوظة محليًا.");
   }
 
-  const response = await fetch("/api/ai", {
+  const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (Capacitor.isNativePlatform() && !configuredBaseUrl) {
+    throw new Error("لم يتم ربط خدمة الذكاء الاصطناعي بهذا الإصدار. يلزم إعداد عنوان الخادم ثم إعادة بناء التطبيق.");
+  }
+
+  let endpoint = "/api/ai";
+  if (configuredBaseUrl) {
+    const baseUrl = new URL(configuredBaseUrl);
+    if (baseUrl.protocol !== "https:" && baseUrl.hostname !== "localhost") {
+      throw new Error("يجب أن يكون عنوان خادم الذكاء الاصطناعي آمنًا عبر HTTPS.");
+    }
+    endpoint = new URL("/api/ai", baseUrl).toString();
+  }
+
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, input }),
@@ -31,7 +46,6 @@ export const getDailyInspiration = async (): Promise<VerseInspiration> => {
     translation: "The month of Ramadan in which the Quran was revealed.",
   };
 
-  // Keep the daily card available offline and when the optional AI service is unavailable.
   const offlineReflection = "تذكير: اجعل للقرآن نصيبًا ثابتًا من يومك، ولو بقدر يسير تتدبره وتعمل به. هذا تأمل عام وليس تفسيرًا للآية.";
 
   try {
@@ -68,4 +82,5 @@ export const generateGreetingImage = (
 export const getRecipeSuggestion = (
   mealType: "Iftar" | "Suhoor",
   lang: "en" | "ar" = "en",
-): Promise<RamadanRecipe> => requestAi("getRecipeSuggestion", { mealType, lang });
+): Promise<RamadanRecipe> =>
+  requestAi("getRecipeSuggestion", { mealType, lang });
