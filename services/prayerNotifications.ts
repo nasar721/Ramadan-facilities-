@@ -113,6 +113,7 @@ export async function scheduleTodayPrayerNotifications(
         id,
         title: lang === "ar" ? "مرافقك الرمضاني" : "Ramadan Companion",
         body: lang === "ar" ? "حان وقت صلاة " + prayer.ar : "It is time for " + prayer.en,
+        isExactNotification: false,
         schedule: { at },
       })),
     });
