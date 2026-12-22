@@ -40,7 +40,9 @@ const translations = {
     savedOk: "Recipe saved offline",
     removeSaved: "Remove saved recipe",
     saveError: "Could not save this recipe locally.",
-    removeError: "Could not remove this saved recipe."
+    removeError: "Could not remove this saved recipe.",
+    offlineNotice: "AI is unavailable, so a built-in recipe is shown. You can save it for offline access.",
+    offlineLabel: "Built-in offline recipe"
   },
   ar: {
     subtitle: "أكل واعي",
@@ -66,8 +68,37 @@ const translations = {
     savedOk: "حُفظت الوصفة دون إنترنت",
     removeSaved: "حذف الوصفة المحفوظة",
     saveError: "تعذر حفظ الوصفة محليًا. حاول مرة أخرى.",
-    removeError: "تعذر حذف الوصفة المحفوظة. حاول مرة أخرى."
+    removeError: "تعذر حذف الوصفة المحفوظة. حاول مرة أخرى.",
+    offlineNotice: "تعذر الوصول إلى الذكاء الاصطناعي؛ عرضنا وصفة جاهزة تعمل دون إنترنت ويمكنك حفظها.",
+    offlineLabel: "وصفة محلية دون إنترنت"
   }
+};
+
+const getOfflineRecipe = (type: 'Iftar' | 'Suhoor', lang: 'ar' | 'en'): RamadanRecipe => {
+  const recipes: Record<'ar' | 'en', Record<'Iftar' | 'Suhoor', RamadanRecipe[]>> = {
+    ar: {
+      Iftar: [
+        { name: 'شوربة العدس مع سلطة الزبادي', description: 'وجبة إفطار منزلية بسيطة تجمع الشوربة الدافئة مع الخضروات ومصدر بروتين خفيف.', ingredients: ['كوب عدس أحمر مغسول', 'بصلة صغيرة وجزرة مفرومتان', 'ملعقة زيت زيتون', '4 أكواب ماء أو مرق خضار', 'كمون وملح حسب الرغبة', 'كوب زبادي وخيار مفروم'], instructions: ['شوّح البصل والجزر بزيت الزيتون حتى يلين.', 'أضف العدس والماء والكمون واتركه حتى ينضج.', 'اخلط الشوربة حتى تصبح ناعمة، ثم اضبط التتبيل.', 'قدّمها مع سلطة الزبادي والخيار وماء للشرب.'], nutritionTips: 'ابدأ الإفطار بهدوء، واجعل الماء والخضروات جزءًا من الوجبة. عدّل الملح حسب احتياجك.' },
+        { name: 'دجاج بالخضار والأرز', description: 'طبق عائلي متوازن بمكونات مألوفة وسهل التحضير.', ingredients: ['قطعتان من صدر الدجاج', 'كوب أرز', 'كوسا وجزر وفلفل مقطع', 'ملعقة زيت زيتون', 'ثوم وبهارات حسب الرغبة', 'ماء للطهي'], instructions: ['اطه الأرز بالطريقة المعتادة.', 'قطّع الدجاج إلى قطع متساوية واطهه جيدًا في مقلاة.', 'أضف الخضروات والثوم وقلّب حتى تلين.', 'قدّم الدجاج والخضروات بجانب الأرز.'], nutritionTips: 'نوّع الخضروات وقدّم كمية مناسبة من الطعام دون استعجال.' }
+      ],
+      Suhoor: [
+        { name: 'شوفان بالزبادي والموز', description: 'سحور سريع يجمع الحبوب والفاكهة ومنتجات الألبان.', ingredients: ['نصف كوب شوفان', 'كوب زبادي أو حليب', 'موزة مقطعة', 'ملعقة مكسرات غير مملحة', 'قرفة حسب الرغبة'], instructions: ['اخلط الشوفان مع الزبادي أو الحليب.', 'أضف الموز والمكسرات والقرفة.', 'اتركه دقائق حتى يلين الشوفان ثم قدّمه.'], nutritionTips: 'اشرب الماء مع السحور، واختر مكونات تناسب احتياجاتك الغذائية.' },
+        { name: 'بيض وخبز أسمر مع الخضار', description: 'سحور بسيط بمصدر بروتين وخبز وخضروات طازجة.', ingredients: ['بيضتان', 'شريحتان خبز أسمر', 'خيار وطماطم', 'ملعقة صغيرة زيت زيتون', 'لبنة أو جبن حسب الرغبة'], instructions: ['اطه البيض جيدًا بالطريقة المفضلة.', 'قدّمه مع الخبز والخيار والطماطم.', 'أضف كمية مناسبة من اللبنة أو الجبن والماء.'], nutritionTips: 'اجمع بين البروتين والحبوب والخضروات، وقلّل الأطعمة شديدة الملوحة إذا كانت تزيد العطش.' }
+      ]
+    },
+    en: {
+      Iftar: [
+        { name: 'Red Lentil Soup with Cucumber Yogurt', description: 'A simple home-style meal with warm soup, vegetables and a light protein side.', ingredients: ['1 cup rinsed red lentils', '1 small onion and 1 carrot, chopped', '1 tbsp olive oil', '4 cups water or vegetable stock', 'Cumin and salt to taste', '1 cup yogurt with chopped cucumber'], instructions: ['Soften the onion and carrot in olive oil.', 'Add lentils, water and cumin; simmer until tender.', 'Blend until smooth and adjust seasoning.', 'Serve with cucumber yogurt and water.'], nutritionTips: 'Break your fast gently and include water and vegetables. Adjust salt to your needs.' },
+        { name: 'Chicken, Vegetable and Rice Bowl', description: 'A practical family meal made with familiar, easy-to-find ingredients.', ingredients: ['2 chicken breasts', '1 cup rice', 'Chopped zucchini, carrot and bell pepper', '1 tbsp olive oil', 'Garlic and seasoning to taste', 'Water for cooking'], instructions: ['Cook the rice as directed.', 'Cut chicken into even pieces and cook thoroughly in a pan.', 'Add vegetables and garlic; cook until tender.', 'Serve the chicken and vegetables over rice.'], nutritionTips: 'Vary the vegetables and enjoy a comfortable portion at an unhurried pace.' }
+      ],
+      Suhoor: [
+        { name: 'Banana Yogurt Oats', description: 'A quick suhoor combining grains, fruit and dairy.', ingredients: ['1/2 cup oats', '1 cup yogurt or milk', '1 sliced banana', '1 tbsp unsalted nuts', 'Cinnamon to taste'], instructions: ['Combine oats with yogurt or milk.', 'Top with banana, nuts and cinnamon.', 'Let stand until the oats soften, then serve.'], nutritionTips: 'Drink water with suhoor and choose ingredients that suit your dietary needs.' },
+        { name: 'Eggs, Whole-Grain Bread and Vegetables', description: 'A simple suhoor with protein, grains and fresh vegetables.', ingredients: ['2 eggs', '2 slices whole-grain bread', 'Cucumber and tomato', '1 tsp olive oil', 'Labneh or cheese, optional'], instructions: ['Cook the eggs thoroughly as preferred.', 'Serve with bread, cucumber and tomato.', 'Add a suitable portion of labneh or cheese and water.'], nutritionTips: 'Combine protein, grains and vegetables; limit very salty foods if they make you thirsty.' }
+      ]
+    }
+  };
+  const options = recipes[lang][type];
+  return options[Math.floor(Math.random() * options.length)];
 };
 
 const RecipePlannerView: React.FC<Props> = ({ lang }) => {
@@ -78,6 +109,8 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const [savedRecipes, setSavedRecipes] = useState<LocalRecord<SavedRecipe>[]>([]);
   const [savedRecipeIds, setSavedRecipeIds] = useState<Set<string>>(new Set());
   const [saveMessage, setSaveMessage] = useState('');
+  const [recipeError, setRecipeError] = useState('');
+  const [recipeSource, setRecipeSource] = useState<'ai' | 'offline' | 'saved'>('ai');
   
   useEffect(() => {
     let active = true;
@@ -152,12 +185,17 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const fetchRecipe = async (type: 'Iftar' | 'Suhoor' = mealType) => {
     setLoading(true);
     setRecipe(null);
+    setRecipeError('');
     setShareSuccess(false);
     try {
       const data = await getRecipeSuggestion(type, lang);
       setRecipe(data);
+      setRecipeSource('ai');
     } catch (error) {
-      console.error("Error fetching recipe:", error);
+      console.warn("AI recipe generation unavailable; using local recipe:", error);
+      setRecipe(getOfflineRecipe(type, lang));
+      setRecipeSource('offline');
+      setRecipeError(t.offlineNotice);
     } finally {
       setLoading(false);
     }
@@ -244,7 +282,7 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
               <div key={item.id} className="flex items-center gap-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2">
                 <button
                   type="button"
-                  onClick={() => { setMealType(item.value.mealType); setRecipe(item.value.recipe); setSaveMessage(''); }}
+                  onClick={() => { setMealType(item.value.mealType); setRecipe(item.value.recipe); setRecipeSource('saved'); setRecipeError(''); setSaveMessage(''); }}
                   className="text-sm text-slate-200 hover:text-amber-300"
                 >
                   {item.value.recipe.name}
@@ -298,6 +336,8 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
           </div>
         </div>
       )}
+
+      {recipeError && <div role="status" aria-live="polite" className="rounded-2xl border border-sky-400/20 bg-sky-400/10 px-5 py-3 text-sm text-sky-200">{recipeError}</div>}
 
       {recipe && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in fade-in slide-in-from-bottom-6 duration-500">
