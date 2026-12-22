@@ -185,6 +185,8 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     setLastUpdated("");
     setError("");
     setLocation(selected);
+    // Start the new request immediately so any older in-flight city request becomes stale.
+    void loadTimes(selected);
     try {
       await putLocalRecord("preferences", "prayer-location", selected);
     } catch (storageError) {
@@ -193,7 +195,6 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
         ? "تعذر حفظ المدينة على الجهاز، لكن ستتم محاولة جلب المواقيت."
         : "Could not save this location on the device, but prayer times will still be requested.");
     }
-    void loadTimes(selected);
   };
 
   return (
