@@ -24,6 +24,7 @@ import GreetingsGeneratorView from './components/GreetingsGeneratorView';
 import RecipePlannerView from './components/RecipePlannerView';
 import QuranView from './components/QuranView';
 import RamadanPlannerView from './components/RamadanPlannerView';
+import PrayerTimesView from './components/PrayerTimesView';
 
 const translations = {
   en: {
