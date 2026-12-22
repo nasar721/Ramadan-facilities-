@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import { getLocalRecord, putLocalRecord } from "../storage/localDatabase";
 import { cancelTodayPrayerNotifications, hasPendingPrayerNotifications, scheduleTodayPrayerNotifications } from "../services/prayerNotifications";
@@ -46,13 +46,16 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
   const [lastUpdated, setLastUpdated] = useState("");
   const [remindersActive, setRemindersActive] = useState(false);
   const [reminderMessage, setReminderMessage] = useState("");
+  const requestSequence = useRef(0);
 
   const loadTimes = useCallback(async (selected: LocationSettings, forceRefresh = false) => {
+    const requestId = ++requestSequence.current;
     const key = `prayer:${selected.city.trim().toLowerCase()}:${selected.country.trim().toLowerCase()}:${todayKey()}`;
     setError("");
     if (!forceRefresh) {
       try {
         const cached = await getLocalRecord<CachedPrayerDay>("prayer-times", key);
+        if (requestId !== requestSequence.current) return;
         if (cached?.value) {
           setDay(cached.value);
           setLastUpdated(cached.value.fetchedAt);
@@ -83,6 +86,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       if (Object.values(timings).some(value => !/^\d{1,2}:\d{2}$/.test(value))) {
         throw new Error("Prayer times response contained invalid time values.");
       }
+      if (requestId !== requestSequence.current) return;
       const record: CachedPrayerDay = {
         dateKey: todayKey(),
         location: selected,
@@ -101,12 +105,13 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
         console.warn("Unable to cache prayer times:", storageError);
       }
     } catch (requestError) {
+      if (requestId !== requestSequence.current) return;
       console.warn("Prayer times request failed:", requestError);
       setError(isRtl
         ? "تعذر تحديث المواقيت. ستظهر آخر مواقيت محفوظة إن كانت متاحة."
         : "Could not refresh prayer times. Previously saved times remain available when present.");
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   }, [isRtl]);
 
