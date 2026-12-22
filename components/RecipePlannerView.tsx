@@ -1,12 +1,19 @@
 
-import React, { useState } from 'react';
-import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2, Bookmark, BookmarkCheck, Trash2 } from 'lucide-react';
 import { getRecipeSuggestion } from '../services/geminiService';
 import { RamadanRecipe } from '../types';
+import { listLocalRecords, putLocalRecord, deleteLocalRecord, LocalRecord } from '../storage/localDatabase';
 
 interface Props {
   lang: 'en' | 'ar';
 }
+
+interface SavedRecipe {
+  mealType: 'Iftar' | 'Suhoor';
+  recipe: RamadanRecipe;
+}
+
 
 const translations = {
   en: {
@@ -26,7 +33,12 @@ const translations = {
     method: "Method",
     wellness: "Wellness Tip",
     nutritionInsight: "Nutritional Insight",
-    refresh: "Refresh {meal} Ideas"
+    refresh: "Refresh {meal} Ideas",
+    save: "Save recipe",
+    saved: "Saved recipes",
+    savedEmpty: "Your saved recipes will appear here.",
+    savedOk: "Recipe saved offline",
+    removeSaved: "Remove saved recipe"
   },
   ar: {
     subtitle: "أكل واعي",
@@ -45,7 +57,12 @@ const translations = {
     method: "طريقة التحضير",
     wellness: "نصيحة صحية",
     nutritionInsight: "رؤية تغذوية",
-    refresh: "أفكار {meal} جديدة"
+    refresh: "أفكار {meal} جديدة",
+    save: "حفظ الوصفة",
+    saved: "الوصفات المحفوظة",
+    savedEmpty: "ستظهر وصفاتك المحفوظة هنا.",
+    savedOk: "حُفظت الوصفة دون إنترنت",
+    removeSaved: "حذف الوصفة المحفوظة"
   }
 };
 
@@ -54,6 +71,41 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const [recipe, setRecipe] = useState<RamadanRecipe | null>(null);
   const [loading, setLoading] = useState(false);
   const [shareSuccess, setShareSuccess] = useState(false);
+  const [savedRecipes, setSavedRecipes] = useState<LocalRecord<SavedRecipe>[]>([]);
+  const [savedRecipeIds, setSavedRecipeIds] = useState<Set<string>>(new Set());
+  const [saveMessage, setSaveMessage] = useState('');
+  
+  useEffect(() => {
+    let active = true;
+    listLocalRecords<SavedRecipe>('saved-recipes')
+      .then(records => {
+        if (!active) return;
+        setSavedRecipes(records);
+        setSavedRecipeIds(new Set(records.map(record => record.id)));
+      })
+      .catch(error => console.warn('Unable to load saved recipes:', error));
+    return () => { active = false; };
+  }, []);
+
+  const saveCurrentRecipe = async () => {
+    if (!recipe) return;
+    const id = `${mealType}:${recipe.name.trim().toLocaleLowerCase()}`;
+    const record = await putLocalRecord<SavedRecipe>('saved-recipes', id, { mealType, recipe });
+    setSavedRecipes(previous => [record, ...previous.filter(item => item.id !== id)]);
+    setSavedRecipeIds(previous => new Set([...previous, id]));
+    setSaveMessage(t.savedOk);
+  };
+
+  const removeSavedRecipe = async (id: string) => {
+    await deleteLocalRecord('saved-recipes', id);
+    setSavedRecipes(previous => previous.filter(item => item.id !== id));
+    setSavedRecipeIds(previous => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+  };
+
 
   const t = translations[lang];
   const isRtl = lang === 'ar';
@@ -166,6 +218,36 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
         </div>
       </div>
 
+      {savedRecipes.length > 0 && (
+        <section className="rounded-2xl border border-slate-700 bg-slate-800/30 p-4 space-y-3">
+          <h3 className="font-bold text-amber-300 flex items-center gap-2">
+            <BookmarkCheck size={17} /> {t.saved} ({savedRecipes.length})
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {savedRecipes.map(item => (
+              <div key={item.id} className="flex items-center gap-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => { setMealType(item.value.mealType); setRecipe(item.value.recipe); setSaveMessage(''); }}
+                  className="text-sm text-slate-200 hover:text-amber-300"
+                >
+                  {item.value.recipe.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSavedRecipe(item.id)}
+                  aria-label={t.removeSaved}
+                  title={t.removeSaved}
+                  className="p-1 text-slate-500 hover:text-rose-400"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {!recipe && !loading && (
         <div className="bg-slate-800/40 border border-slate-700 rounded-[2.5rem] p-12 text-center group transition-all hover:bg-slate-800/60">
           <div className="relative mx-auto w-24 h-24 mb-8">
@@ -215,6 +297,15 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
                   <span className="text-xs font-bold uppercase tracking-[0.2em]">{t.perfectFor.replace('{meal}', theme.label)}</span>
                 </div>
 
+                <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void saveCurrentRecipe()}
+                  className="flex items-center gap-2 bg-slate-900/50 hover:bg-slate-900 text-amber-300 px-4 py-1.5 rounded-full border border-amber-400/20 transition-all text-xs font-bold"
+                >
+                  {savedRecipeIds.has(`${mealType}:${recipe.name.trim().toLocaleLowerCase()}`) ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                  <span>{t.save}</span>
+                </button>
                 <button 
                   onClick={handleShareRecipe}
                   className={`flex items-center space-x-2 space-x-reverse bg-slate-900/50 hover:bg-slate-900 text-slate-300 hover:text-white px-4 py-1.5 rounded-full border border-slate-700 transition-all text-xs font-bold uppercase tracking-wider group`}
@@ -231,7 +322,9 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
                     </>
                   )}
                 </button>
+                </div>
               </div>
+              {saveMessage && <p role="status" className="text-xs text-emerald-300 mb-4">{saveMessage}</p>}
               
               <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight relative z-10">{recipe.name}</h2>
               <p className="text-xl text-slate-400 leading-relaxed mb-12 font-light relative z-10">
