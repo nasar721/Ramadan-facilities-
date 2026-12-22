@@ -81,11 +81,11 @@ const openDatabase = (): Promise<IDBDatabase> => {
   return databasePromise;
 };
 
-const assertStore = (storeName: string): asserts storeName is LocalStoreName => {
+function assertStore(storeName: string): asserts storeName is LocalStoreName {
   if (!LOCAL_STORES.includes(storeName as LocalStoreName)) {
     throw new Error(`Unsupported local storage collection: ${storeName}`);
   }
-};
+}
 
 export async function getLocalRecord<T>(
   storeName: LocalStoreName,
