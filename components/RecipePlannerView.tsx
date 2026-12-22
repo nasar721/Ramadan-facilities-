@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2, Bookmark, BookmarkCheck, Trash2 } from 'lucide-react';
 import { getRecipeSuggestion } from '../services/geminiService';
 import { RamadanRecipe } from '../types';
+import WeeklyMealPlanner from './WeeklyMealPlanner';
 import { listLocalRecords, putLocalRecord, deleteLocalRecord, LocalRecord } from '../storage/localDatabase';
 
 interface Props {
@@ -236,6 +237,7 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
 
   return (
     <div className={`space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 ${isRtl ? 'text-right' : ''}`}>
+      <WeeklyMealPlanner lang={lang} recipe={recipe} mealType={mealType} />
       <div className={`flex flex-col md:flex-row md:items-end justify-between gap-6 ${isRtl ? 'md:flex-row-reverse' : ''}`}>
         <div className={isRtl ? 'text-right' : 'text-left'}>
           <h2 className={`${theme.accentColor} font-bold tracking-widest uppercase text-sm mb-2 transition-colors duration-500`}>
