@@ -3,8 +3,6 @@ name: Ramadan Companion - Android Debug Build
 on:
   push:
     branches: [feat/hybrid-web-android-foundation]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
