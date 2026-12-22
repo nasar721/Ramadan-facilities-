@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ramadan-companion-shell-v1';
+const CACHE_NAME = 'ramadan-companion-shell-v2';
 const APP_SHELL = ['./', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
-        .then((response) => {
+        .then(async (response) => {
           if (response.ok && response.type === 'basic') {
             const cache = await caches.open(CACHE_NAME);
             await cache.put('./', response.clone());
@@ -46,15 +46,14 @@ self.addEventListener('fetch', (event) => {
   if (['script', 'style', 'image', 'font'].includes(request.destination) ||
       url.pathname.endsWith('/manifest.json') || url.pathname.endsWith('/icon.svg')) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      caches.match(request).then(async (cached) => {
         if (cached) return cached;
-        return fetch(request).then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, response.clone());
-          }
-          return response;
-        });
+        const response = await fetch(request);
+        if (response.ok && response.type === 'basic') {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, response.clone());
+        }
+        return response;
       })
     );
   }
