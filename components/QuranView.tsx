@@ -18,6 +18,13 @@ interface Props {
   lang: 'en' | 'ar';
 }
 
+interface ReadingProgress {
+  surah: Surah;
+  ayahNumber: number;
+  updatedAt: string;
+}
+
+
 const ARABIC_FONTS = [
   { id: 'font-cairo', name: 'Cairo (Modern)', nameAr: 'خط القاهرة (عصري)' },
   { id: 'font-amiri', name: 'Amiri (Classic)', nameAr: 'الخط الأميري (كلاسيك)' },
@@ -120,6 +127,28 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     return saved ? JSON.parse(saved) : [];
   });
   const [bookmarksReady, setBookmarksReady] = useState(false);
+  const [readingProgress, setReadingProgress] = useState<ReadingProgress | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getLocalRecord<ReadingProgress>('reading-progress', 'last-read')
+      .then(record => {
+        if (active && record?.value) setReadingProgress(record.value);
+      })
+      .catch(error => console.warn('Unable to restore Quran reading progress:', error));
+    return () => { active = false; };
+  }, []);
+
+  const saveReadingProgress = async (surah: Surah, ayahNumber: number) => {
+    const progress: ReadingProgress = { surah, ayahNumber, updatedAt: new Date().toISOString() };
+    setReadingProgress(progress);
+    try {
+      await putLocalRecord('reading-progress', 'last-read', progress);
+    } catch (error) {
+      console.warn('Unable to save Quran reading progress:', error);
+    }
+  };
+
 
   const t = translations[lang] || translations.en;
   const isRtl = lang === 'ar';
@@ -224,6 +253,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
       if (!arRes.ok) throw new Error('Arabic fetch failed');
       const arData = await arRes.json();
       setAyahs(arData.data.ayahs);
+      await saveReadingProgress(surah, targetAyahNumber || 1);
 
       const enRes = await fetch(`https://api.alquran.cloud/v1/surah/${surah.number}/en.pickthall`);
       if (!enRes.ok) throw new Error('Translation fetch failed');
@@ -317,6 +347,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
   const handleToggleAudio = (ayah: Ayah) => {
     setIsSurahPlaying(false);
+    if (selectedSurah) void saveReadingProgress(selectedSurah, ayah.numberInSurah);
     playAyah(ayah);
   };
 
@@ -414,6 +445,20 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
   return (
     <div className={`space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 ${isRtl ? 'text-right' : ''}`}>
+      {!selectedSurah && viewMode === 'index' && readingProgress && (
+        <button
+          type="button"
+          onClick={() => fetchSurahContent(readingProgress.surah, readingProgress.ayahNumber)}
+          className="w-full flex items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-right hover:bg-amber-400/10 transition-colors"
+        >
+          <span>
+            <span className="block text-xs text-amber-300 mb-1">{isRtl ? 'متابعة القراءة من آخر موضع' : 'Continue where you left off'}</span>
+            <span className="font-bold text-white">{readingProgress.surah.name}</span>
+            <span className="block text-xs text-slate-400">{isRtl ? 'الآية' : 'Ayah'} {readingProgress.ayahNumber}</span>
+          </span>
+          <BookOpen className="text-amber-400 shrink-0" />
+        </button>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <h1 className="text-4xl font-bold text-white flex items-center gap-3">
