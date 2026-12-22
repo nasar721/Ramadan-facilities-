@@ -13,7 +13,8 @@ import {
   Quote,
   ArrowRight,
   Languages,
-  BookOpen
+  BookOpen,
+  ListChecks
 } from 'lucide-react';
 import { AppSection, VerseInspiration } from './types';
 import { getDailyInspiration } from './services/geminiService';
@@ -21,6 +22,7 @@ import DailyInspirationView from './components/DailyInspirationView';
 import GreetingsGeneratorView from './components/GreetingsGeneratorView';
 import RecipePlannerView from './components/RecipePlannerView';
 import QuranView from './components/QuranView';
+import RamadanPlannerView from './components/RamadanPlannerView';
 
 const translations = {
   en: {
@@ -30,6 +32,7 @@ const translations = {
     quran: "Quran",
     greetings: "Cards",
     recipes: "Meals",
+    planner: "My Plan",
     welcome: "Welcome to your",
     companion: "Companion.",
     description: "Enhance your spiritual journey this holy month with AI-guided reflections, the Holy Quran, and wholesome nutrition.",
@@ -57,6 +60,7 @@ const translations = {
     quran: "القرآن",
     greetings: "بطاقات",
     recipes: "وجبات",
+    planner: "خطتي",
     welcome: "مرحباً بك في",
     companion: "مرافقك الرمضاني.",
     description: "عزز رحلتك الروحانية في هذا الشهر الفضيل بالقرآن الكريم، وتأملات الذكاء الاصطناعي، ومعايدات من القلب.",
@@ -134,6 +138,12 @@ const App: React.FC = () => {
         onClick={() => setActiveSection(AppSection.GREETINGS)} 
       />
       <BottomNavItem 
+        active={activeSection === AppSection.PLANNER}
+        icon={<ListChecks size={18} />}
+        label={t.planner}
+        onClick={() => setActiveSection(AppSection.PLANNER)}
+      />
+      <BottomNavItem 
         active={activeSection === AppSection.RECIPES} 
         icon={<Utensils size={18} />} 
         label={t.recipes} 
@@ -185,6 +195,7 @@ const App: React.FC = () => {
           <NavItem section={AppSection.QURAN} icon={<BookOpen size={20} />} label={t.quran} active={activeSection === AppSection.QURAN} onClick={() => setActiveSection(AppSection.QURAN)} isRtl={isRtl} />
           <NavItem section={AppSection.INSPIRATION} icon={<Sparkles size={20} />} label={t.inspiration} active={activeSection === AppSection.INSPIRATION} onClick={() => setActiveSection(AppSection.INSPIRATION)} isRtl={isRtl} />
           <NavItem section={AppSection.GREETINGS} icon={<MessageSquareHeart size={20} />} label={t.greetings} active={activeSection === AppSection.GREETINGS} onClick={() => setActiveSection(AppSection.GREETINGS)} isRtl={isRtl} />
+          <NavItem section={AppSection.PLANNER} icon={<ListChecks size={20} />} label={t.planner} active={activeSection === AppSection.PLANNER} onClick={() => setActiveSection(AppSection.PLANNER)} isRtl={isRtl} />
           <NavItem section={AppSection.RECIPES} icon={<Utensils size={20} />} label={t.recipes} active={activeSection === AppSection.RECIPES} onClick={() => setActiveSection(AppSection.RECIPES)} isRtl={isRtl} />
         </div>
 
@@ -256,6 +267,7 @@ const App: React.FC = () => {
 
               {/* Feature Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <FeatureCard title={t.planner} description={lang === "ar" ? "نظّم أهدافك ومهامك اليومية والأسبوعية." : "Organize your daily and weekly goals."} icon={<ListChecks className="text-sky-400" />} onClick={() => setActiveSection(AppSection.PLANNER)} isRtl={isRtl} />
                 <FeatureCard title={t.guidedReflection} description={t.reflectionDesc} icon={<BookOpen className="text-amber-400" />} onClick={() => setActiveSection(AppSection.QURAN)} isRtl={isRtl} />
                 <FeatureCard title={t.spiritualNourishment} description={t.spiritualDesc} icon={<Sparkles className="text-amber-400" />} onClick={() => setActiveSection(AppSection.INSPIRATION)} isRtl={isRtl} />
                 <FeatureCard title={t.heartfeltGreetings} description={t.greetingsDesc} icon={<MessageSquareHeart className="text-rose-400" />} onClick={() => setActiveSection(AppSection.GREETINGS)} isRtl={isRtl} />
@@ -268,6 +280,7 @@ const App: React.FC = () => {
           {activeSection === AppSection.INSPIRATION && <DailyInspirationView lang={lang} />}
           {activeSection === AppSection.GREETINGS && <GreetingsGeneratorView lang={lang} />}
           {activeSection === AppSection.RECIPES && <RecipePlannerView lang={lang} />}
+          {activeSection === AppSection.PLANNER && <RamadanPlannerView lang={lang} />}
         </div>
         <MobileBottomNav />
       </main>
