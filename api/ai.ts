@@ -142,6 +142,28 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
+  const rawOrigin = req.headers?.origin;
+  const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
+  const configuredOrigins = (process.env.APP_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const allowedOrigins = new Set([
+    "https://localhost",
+    "capacitor://localhost",
+    ...configuredOrigins,
+  ]);
+
+  if (origin && !allowedOrigins.has(origin)) {
+    return res.status(403).json({ error: "مصدر الطلب غير مسموح." });
+  }
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") return res.status(204).json({});
   if (req.method !== "POST") return res.status(405).json({ error: "الطريقة غير مسموحة." });
 
   const rawLength = req.headers?.["content-length"];
