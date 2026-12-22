@@ -107,7 +107,7 @@ const App: React.FC = () => {
     setLoadingVerse(true);
     setVerseError(false);
     try {
-      const data = await getDailyInspiration();
+      const data = await getDailyInspiration(lang);
       setDailyVerse(data);
     } catch (error) {
       console.error("Error fetching home inspiration:", error);
