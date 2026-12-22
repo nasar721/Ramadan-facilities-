@@ -20,8 +20,15 @@ interface Props {
 
 interface ReadingProgress {
   surah: Surah;
-  ayahNumber: number;
+  ayahNumberInSurah: number;
   updatedAt: string;
+}
+
+interface CachedSurahData {
+  surah: Surah;
+  ayahs: Ayah[];
+  translationsAyahs: Ayah[];
+  cachedAt: string;
 }
 
 
@@ -164,8 +171,8 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     return () => { active = false; };
   }, []);
 
-  const saveReadingProgress = async (surah: Surah, ayahNumber: number) => {
-    const progress: ReadingProgress = { surah, ayahNumber, updatedAt: new Date().toISOString() };
+  const saveReadingProgress = async (surah: Surah, ayahNumberInSurah: number) => {
+    const progress: ReadingProgress = { surah, ayahNumberInSurah, updatedAt: new Date().toISOString() };
     setReadingProgress(progress);
     try {
       await putLocalRecord('reading-progress', 'last-read', progress);
@@ -228,15 +235,31 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   const fetchSurahs = useCallback(async () => {
     setLoading(true);
     setError(false);
+    let hasCachedIndex = false;
+    try {
+      const cached = await getLocalRecord<Surah[]>('quran-cache', 'surah-index');
+      if (Array.isArray(cached?.value) && cached.value.length === 114) {
+        setSurahs(cached.value);
+        setFilteredSurahs(cached.value);
+        hasCachedIndex = true;
+      }
+    } catch (cacheError) {
+      console.warn("Unable to read cached Quran index:", cacheError);
+    }
+
     try {
       const response = await fetch('https://api.alquran.cloud/v1/surah');
       if (!response.ok) throw new Error('Network response was not ok');
       const data = await response.json();
+      if (!Array.isArray(data.data) || data.data.length !== 114) {
+        throw new Error('The Quran index response was incomplete.');
+      }
       setSurahs(data.data);
       setFilteredSurahs(data.data);
-    } catch (error) {
-      console.error("Error fetching Quran index:", error);
-      setError(true);
+      await putLocalRecord('quran-cache', 'surah-index', data.data);
+    } catch (networkError) {
+      console.error("Error refreshing Quran index:", networkError);
+      if (!hasCachedIndex) setError(true);
     } finally {
       setLoading(false);
     }
@@ -257,7 +280,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     );
   }, [search, surahs]);
 
-  const fetchSurahContent = async (surah: Surah, targetAyahNumber?: number) => {
+  const fetchSurahContent = async (surah: Surah, targetAyahNumberInSurah?: number) => {
     setLoading(true);
     setError(false);
     setSelectedSurah(surah);
@@ -266,33 +289,58 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     stopAudio();
     setTafsirs({});
     setExpandedTafsirIds(new Set());
+
+    let hasCachedContent = false;
     try {
-      const arRes = await fetch(`https://api.alquran.cloud/v1/surah/${surah.number}`);
-      if (!arRes.ok) throw new Error('Arabic fetch failed');
-      const arData = await arRes.json();
-      setAyahs(arData.data.ayahs);
-      await saveReadingProgress(surah, targetAyahNumber || 1);
-
-      const enRes = await fetch(`https://api.alquran.cloud/v1/surah/${surah.number}/en.pickthall`);
-      if (!enRes.ok) throw new Error('Translation fetch failed');
-      const enData = await enRes.json();
-      setTranslationsAyahs(enData.data.ayahs);
-
-      if (targetAyahNumber) {
-        setTimeout(() => {
-            const element = document.getElementById(`ayah-${targetAyahNumber}`);
-            if (element) {
-              element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              element.classList.add('bg-amber-400/10');
-              setTimeout(() => element.classList.remove('bg-amber-400/10'), 3000);
-            }
-        }, 500);
+      const cached = await getLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`);
+      if (cached?.value && Array.isArray(cached.value.ayahs) &&
+          Array.isArray(cached.value.translationsAyahs) &&
+          cached.value.ayahs.length === surah.numberOfAyahs) {
+        setAyahs(cached.value.ayahs);
+        setTranslationsAyahs(cached.value.translationsAyahs);
+        hasCachedContent = true;
+        await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
       }
-    } catch (error) {
-      console.error("Error fetching surah content:", error);
-      setError(true);
+    } catch (cacheError) {
+      console.warn("Unable to read cached Surah:", cacheError);
+    }
+
+    try {
+      const [arRes, enRes] = await Promise.all([
+        fetch(`https://api.alquran.cloud/v1/surah/${surah.number}`),
+        fetch(`https://api.alquran.cloud/v1/surah/${surah.number}/en.pickthall`)
+      ]);
+      if (!arRes.ok || !enRes.ok) throw new Error('Surah content fetch failed');
+      const [arData, enData] = await Promise.all([arRes.json(), enRes.json()]);
+      if (!Array.isArray(arData.data?.ayahs) ||
+          arData.data.ayahs.length !== surah.numberOfAyahs ||
+          !Array.isArray(enData.data?.ayahs) ||
+          enData.data.ayahs.length !== surah.numberOfAyahs) {
+        throw new Error('Surah content response was incomplete.');
+      }
+
+      setAyahs(arData.data.ayahs);
+      setTranslationsAyahs(enData.data.ayahs);
+      await putLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`, {
+        surah,
+        ayahs: arData.data.ayahs,
+        translationsAyahs: enData.data.ayahs,
+        cachedAt: new Date().toISOString()
+      });
+      await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
+    } catch (networkError) {
+      console.error("Error fetching Surah content:", networkError);
+      if (!hasCachedContent) setError(true);
     } finally {
       setLoading(false);
+    }
+
+    if (targetAyahNumberInSurah) {
+      window.setTimeout(() => {
+        const targetAyah = ayahs.find(item => item.numberInSurah === targetAyahNumberInSurah);
+        const element = document.getElementById(`ayah-${targetAyah?.number ?? ''}`);
+        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 500);
     }
   };
 
@@ -466,7 +514,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
       {!selectedSurah && viewMode === 'index' && readingProgress && (
         <button
           type="button"
-          onClick={() => fetchSurahContent(readingProgress.surah, readingProgress.ayahNumber)}
+          onClick={() => fetchSurahContent(readingProgress.surah, readingProgress.ayahNumberInSurah)}
           className="w-full flex items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-right hover:bg-amber-400/10 transition-colors"
         >
           <span>
@@ -615,7 +663,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
                                             <button 
                                                 onClick={() => {
                                                     const s = surahs.find(su => su.number === b.surahNumber);
-                                                    if (s) fetchSurahContent(s, b.ayahAbsoluteNumber);
+                                                    if (s) fetchSurahContent(s, b.ayahNumberInSurah);
                                                 }}
                                                 className="px-4 py-2 bg-amber-400 text-slate-900 rounded-full text-xs font-bold flex items-center gap-2"
                                             >
