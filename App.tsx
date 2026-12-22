@@ -14,7 +14,8 @@ import {
   ArrowRight,
   Languages,
   BookOpen,
-  ListChecks
+  ListChecks,
+  Clock3
 } from 'lucide-react';
 import { AppSection, VerseInspiration } from './types';
 import { getDailyInspiration } from './services/geminiService';
@@ -137,6 +138,12 @@ const App: React.FC = () => {
         label={t.greetings} 
         onClick={() => setActiveSection(AppSection.GREETINGS)} 
       />
+      <BottomNavItem
+        active={activeSection === AppSection.PRAYER_TIMES}
+        icon={<Clock3 size={18} />}
+        label={lang === "ar" ? "الصلاة" : "Prayer"}
+        onClick={() => setActiveSection(AppSection.PRAYER_TIMES)}
+      />
       <BottomNavItem 
         active={activeSection === AppSection.PLANNER}
         icon={<ListChecks size={18} />}
@@ -195,6 +202,7 @@ const App: React.FC = () => {
           <NavItem section={AppSection.QURAN} icon={<BookOpen size={20} />} label={t.quran} active={activeSection === AppSection.QURAN} onClick={() => setActiveSection(AppSection.QURAN)} isRtl={isRtl} />
           <NavItem section={AppSection.INSPIRATION} icon={<Sparkles size={20} />} label={t.inspiration} active={activeSection === AppSection.INSPIRATION} onClick={() => setActiveSection(AppSection.INSPIRATION)} isRtl={isRtl} />
           <NavItem section={AppSection.GREETINGS} icon={<MessageSquareHeart size={20} />} label={t.greetings} active={activeSection === AppSection.GREETINGS} onClick={() => setActiveSection(AppSection.GREETINGS)} isRtl={isRtl} />
+          <NavItem section={AppSection.PRAYER_TIMES} icon={<Clock3 size={20} />} label={lang === "ar" ? "مواقيت الصلاة" : "Prayer times"} active={activeSection === AppSection.PRAYER_TIMES} onClick={() => setActiveSection(AppSection.PRAYER_TIMES)} isRtl={isRtl} />
           <NavItem section={AppSection.PLANNER} icon={<ListChecks size={20} />} label={t.planner} active={activeSection === AppSection.PLANNER} onClick={() => setActiveSection(AppSection.PLANNER)} isRtl={isRtl} />
           <NavItem section={AppSection.RECIPES} icon={<Utensils size={20} />} label={t.recipes} active={activeSection === AppSection.RECIPES} onClick={() => setActiveSection(AppSection.RECIPES)} isRtl={isRtl} />
         </div>
@@ -281,6 +289,7 @@ const App: React.FC = () => {
           {activeSection === AppSection.GREETINGS && <GreetingsGeneratorView lang={lang} />}
           {activeSection === AppSection.RECIPES && <RecipePlannerView lang={lang} />}
           {activeSection === AppSection.PLANNER && <RamadanPlannerView lang={lang} />}
+          {activeSection === AppSection.PRAYER_TIMES && <PrayerTimesView lang={lang} />}
         </div>
         <MobileBottomNav />
       </main>
