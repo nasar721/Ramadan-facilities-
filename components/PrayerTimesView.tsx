@@ -167,7 +167,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     }
   };
 
-  const saveLocation = () => {
+  const saveLocation = async () => {
     void cancelTodayPrayerNotifications().catch(notificationError => console.warn("Unable to cancel old prayer reminders:", notificationError));
     setRemindersActive(false);
     setReminderMessage("");
@@ -185,6 +185,14 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     setLastUpdated("");
     setError("");
     setLocation(selected);
+    try {
+      await putLocalRecord("preferences", "prayer-location", selected);
+    } catch (storageError) {
+      console.warn("Unable to save prayer location preference:", storageError);
+      setError(isRtl
+        ? "تعذر حفظ المدينة على الجهاز، لكن ستتم محاولة جلب المواقيت."
+        : "Could not save this location on the device, but prayer times will still be requested.");
+    }
     void loadTimes(selected);
   };
 
