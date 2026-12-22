@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2, Bookmark, BookmarkCheck, Trash2 } from 'lucide-react';
 import { getRecipeSuggestion } from '../services/geminiService';
 import { RamadanRecipe } from '../types';
@@ -112,6 +112,7 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const [saveMessage, setSaveMessage] = useState('');
   const [recipeError, setRecipeError] = useState('');
   const [recipeSource, setRecipeSource] = useState<'ai' | 'offline' | 'saved'>('ai');
+  const recipeRequestSequence = useRef(0);
   
   useEffect(() => {
     let active = true;
@@ -184,21 +185,24 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   }[mealType];
 
   const fetchRecipe = async (type: 'Iftar' | 'Suhoor' = mealType) => {
+    const requestId = ++recipeRequestSequence.current;
     setLoading(true);
     setRecipe(null);
     setRecipeError('');
     setShareSuccess(false);
     try {
       const data = await getRecipeSuggestion(type, lang);
+      if (requestId !== recipeRequestSequence.current) return;
       setRecipe(data);
       setRecipeSource('ai');
     } catch (error) {
+      if (requestId !== recipeRequestSequence.current) return;
       console.warn("AI recipe generation unavailable; using local recipe:", error);
       setRecipe(getOfflineRecipe(type, lang));
       setRecipeSource('offline');
       setRecipeError(t.offlineNotice);
     } finally {
-      setLoading(false);
+      if (requestId === recipeRequestSequence.current) setLoading(false);
     }
   };
 
