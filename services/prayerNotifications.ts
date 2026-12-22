@@ -9,8 +9,21 @@ const idsForDate = (dateKey: string): number[] => {
   return [0, 1, 2, 3, 4].map(index => dateNumber * 10 + index);
 };
 
-const isPrayerNotificationId = (id: number): boolean =>
-  id >= PRAYER_NOTIFICATION_ID_MIN && id <= PRAYER_NOTIFICATION_ID_MAX;
+const isPrayerNotificationId = (id: number): boolean => {
+  if (!Number.isInteger(id) || id < PRAYER_NOTIFICATION_ID_MIN || id > PRAYER_NOTIFICATION_ID_MAX) return false;
+  const dateNumber = Math.floor(id / 10);
+  const slot = id % 10;
+  if (slot < 0 || slot > 4) return false;
+  const value = String(dateNumber).padStart(8, "0");
+  if (!/^\\d{8}$/.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(4, 6));
+  const day = Number(value.slice(6, 8));
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day;
+};
 
 const todayKey = (): string => {
   const now = new Date();
@@ -41,6 +54,26 @@ export async function scheduleTodayPrayerNotifications(
       : "Local reminders are currently available in the Android app only.");
   }
 
+  if (day.dateKey !== todayKey()) {
+    throw new Error(lang === "ar"
+      ? "يمكن جدولة تنبيهات اليوم الحالي فقط. حدّث مواقيت اليوم ثم حاول مجددًا."
+      : "Only today's prayer times can be scheduled. Refresh today's schedule and try again.");
+  }
+
+  const [year, month, date] = day.dateKey.split("-").map(Number);
+  const parsedDate = new Date(year, month - 1, date);
+  if (
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(day.dateKey) ||
+    parsedDate.getFullYear() !== year ||
+    parsedDate.getMonth() !== month - 1 ||
+    parsedDate.getDate() !== date ||
+    PRAYERS.some(prayer => !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(day.timings[prayer.key]))
+  ) {
+    throw new Error(lang === "ar"
+      ? "بيانات التاريخ أو مواقيت الصلاة غير صالحة؛ حدّث المواقيت قبل التفعيل."
+      : "The date or prayer times are invalid. Refresh the schedule before enabling reminders.");
+  }
+
   const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (day.timezone && deviceTimezone !== day.timezone) {
     throw new Error(lang === "ar"
@@ -67,7 +100,6 @@ export async function scheduleTodayPrayerNotifications(
     });
   }
 
-  const [year, month, date] = day.dateKey.split("-").map(Number);
   const now = new Date();
   const notifications = PRAYERS.map((prayer, index) => {
     const [hour, minute] = day.timings[prayer.key].split(":").map(Number);
