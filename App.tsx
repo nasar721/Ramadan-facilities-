@@ -53,7 +53,11 @@ const translations = {
     ramadanKareem: "Ramadan Kareem",
     quranVerse: "The month of Ramadan is that in which was revealed the Quran. (2:185)",
     begin: "Begin Reading",
-    langToggle: "العربية"
+    langToggle: "العربية",
+    reflectionUnavailable: "تعذر تحميل تأمل اليوم. يمكنك المحاولة مجددًا أو متابعة بقية الأقسام.",
+    retry: "إعادة المحاولة",
+    prayerFeature: "مواقيت الصلاة",
+    prayerFeatureDesc: "تابع مواقيت الصلاة واحفظ آخر بياناتك لاستخدامها دون اتصال."
   },
   ar: {
     appName: "مرافق رمضان",
@@ -81,7 +85,11 @@ const translations = {
     ramadanKareem: "رمضان كريم",
     quranVerse: "شَهْرُ رَمَضَانَ الَّذِي أُنْزِلَ فِيهِ الْقُرْآنُ هُدًى لِلنَّاسِ (البقرة: ١٨٥)",
     begin: "ابدأ القراءة",
-    langToggle: "English"
+    langToggle: "English",
+    reflectionUnavailable: "Today's reflection could not be loaded. Try again or continue using the other sections.",
+    retry: "Try again",
+    prayerFeature: "Prayer times",
+    prayerFeatureDesc: "Check prayer times and keep the latest data available offline."
   }
 };
 
@@ -89,24 +97,28 @@ const App: React.FC = () => {
   const [activeSection, setActiveSection] = useState<AppSection>(AppSection.HOME);
   const [dailyVerse, setDailyVerse] = useState<VerseInspiration | null>(null);
   const [loadingVerse, setLoadingVerse] = useState(false);
+  const [verseError, setVerseError] = useState(false);
   const [lang, setLang] = useState<'en' | 'ar'>('ar');
 
   const t = translations[lang];
   const isRtl = lang === 'ar';
 
+  const fetchHomeData = async () => {
+    setLoadingVerse(true);
+    setVerseError(false);
+    try {
+      const data = await getDailyInspiration();
+      setDailyVerse(data);
+    } catch (error) {
+      console.error("Error fetching home inspiration:", error);
+      setVerseError(true);
+    } finally {
+      setLoadingVerse(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchHomeData = async () => {
-      setLoadingVerse(true);
-      try {
-        const data = await getDailyInspiration();
-        setDailyVerse(data);
-      } catch (error) {
-        console.error("Error fetching home inspiration:", error);
-      } finally {
-        setLoadingVerse(false);
-      }
-    };
-    fetchHomeData();
+    void fetchHomeData();
   }, []);
 
   const toggleLanguage = () => {
@@ -271,6 +283,11 @@ const App: React.FC = () => {
                       </button>
                     </div>
                   </div>
+                ) : verseError ? (
+                  <div role="status" className="rounded-3xl border border-amber-400/20 bg-slate-800/40 p-6 text-center">
+                    <p className="mb-4 text-sm leading-relaxed text-slate-300">{t.reflectionUnavailable}</p>
+                    <button type="button" onClick={() => void fetchHomeData()} className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300">{t.retry}</button>
+                  </div>
                 ) : null}
               </div>
 
@@ -281,6 +298,7 @@ const App: React.FC = () => {
                 <FeatureCard title={t.spiritualNourishment} description={t.spiritualDesc} icon={<Sparkles className="text-amber-400" />} onClick={() => setActiveSection(AppSection.INSPIRATION)} isRtl={isRtl} />
                 <FeatureCard title={t.heartfeltGreetings} description={t.greetingsDesc} icon={<MessageSquareHeart className="text-rose-400" />} onClick={() => setActiveSection(AppSection.GREETINGS)} isRtl={isRtl} />
                 <FeatureCard title={t.healthyMeals} description={t.mealsDesc} icon={<Utensils className="text-emerald-400" />} onClick={() => setActiveSection(AppSection.RECIPES)} isRtl={isRtl} />
+                <FeatureCard title={t.prayerFeature} description={t.prayerFeatureDesc} icon={<Clock3 className="text-sky-400" />} onClick={() => setActiveSection(AppSection.PRAYER_TIMES)} isRtl={isRtl} />
               </div>
             </div>
           )}
