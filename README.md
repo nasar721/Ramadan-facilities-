@@ -20,7 +20,7 @@ npm run build
 
 ## تطبيق Android عبر Capacitor
 
-أضيفت طبقة Capacitor 9 لتشغيل الواجهة نفسها كتطبيق Android محلي. يتطلب التطوير Node.js 24 أو أحدث، وAndroid Studio 2026.1.4 أو أحدث، وAndroid SDK API 37. يمكن إنشاء المشروع المحلي ومزامنة ملفات الويب بالأوامر التالية:
+أضيفت طبقة Capacitor 8 لتشغيل الواجهة نفسها كتطبيق Android محلي. يتطلب التطوير Node.js 22 أو أحدث، وAndroid Studio 2026.1.4 أو أحدث، وAndroid SDK API 36. يمكن إنشاء المشروع المحلي ومزامنة ملفات الويب بالأوامر التالية:
 
 ```bash
 npm install
