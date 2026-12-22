@@ -80,3 +80,11 @@ export async function cancelTodayPrayerNotifications(): Promise<void> {
     notifications: PRAYER_NOTIFICATION_IDS.map(id => ({ id })),
   });
 }
+
+export async function hasPendingPrayerNotifications(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  const pending = await LocalNotifications.getPending();
+  return pending.notifications.some(notification =>
+    PRAYER_NOTIFICATION_IDS.includes(notification.id),
+  );
+}
