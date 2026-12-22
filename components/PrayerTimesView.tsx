@@ -47,6 +47,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
   const [remindersActive, setRemindersActive] = useState(false);
   const [reminderMessage, setReminderMessage] = useState("");
   const requestSequence = useRef(0);
+  const userSelectedLocation = useRef(false);
 
   const loadTimes = useCallback(async (selected: LocationSettings, forceRefresh = false) => {
     const requestId = ++requestSequence.current;
@@ -128,7 +129,8 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       } catch (storageError) {
         console.warn("Unable to read prayer location preference:", storageError);
       }
-      if (!active) return;
+      // A manual selection made while preferences are loading takes priority.
+      if (!active || userSelectedLocation.current) return;
       setLocation(selected);
       setCityInput(selected.city);
       setCountryInput(selected.country);
@@ -177,6 +179,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       return;
     }
     const selected = { city, country };
+    userSelectedLocation.current = true;
     // Do not leave the previous city's schedule visible or schedulable if this fetch fails.
     setDay(null);
     setLastUpdated("");
