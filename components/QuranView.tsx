@@ -164,7 +164,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   useEffect(() => {
     let active = true;
     getLocalRecord<ReadingProgress>('reading-progress', 'last-read')
-      .then(record => {
+      .then(async record => {
         if (active && record?.value) {
           const stored = record.value as ReadingProgress & { ayahNumber?: number };
           const restored: ReadingProgress = {
