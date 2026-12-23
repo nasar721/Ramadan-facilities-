@@ -1,6 +1,17 @@
 const CACHE_NAME = 'ramadan-companion-shell-v2';
 const APP_SHELL = ['./', './manifest.json', './icon.svg'];
 
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'PRECACHE_ASSETS' || !Array.isArray(event.data.urls)) return;
+  const urls = event.data.urls.filter((value) => {
+    try {
+      const url = new URL(value, self.location.origin);
+      return url.origin === self.location.origin && !url.pathname.includes('/api/');
+    } catch { return false; }
+  });
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(urls)));
+});
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
