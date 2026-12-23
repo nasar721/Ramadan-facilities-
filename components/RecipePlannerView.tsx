@@ -1,12 +1,20 @@
 
-import React, { useState } from 'react';
-import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Utensils, RefreshCw, Clock, Leaf, Info, ChevronRight, Sunset, Sunrise, Share2, CheckCircle2, Bookmark, BookmarkCheck, Trash2 } from 'lucide-react';
 import { getRecipeSuggestion } from '../services/geminiService';
 import { RamadanRecipe } from '../types';
+import WeeklyMealPlanner from './WeeklyMealPlanner';
+import { listLocalRecords, putLocalRecord, deleteLocalRecord, LocalRecord } from '../storage/localDatabase';
 
 interface Props {
   lang: 'en' | 'ar';
 }
+
+interface SavedRecipe {
+  mealType: 'Iftar' | 'Suhoor';
+  recipe: RamadanRecipe;
+}
+
 
 const translations = {
   en: {
@@ -26,7 +34,16 @@ const translations = {
     method: "Method",
     wellness: "Wellness Tip",
     nutritionInsight: "Nutritional Insight",
-    refresh: "Refresh {meal} Ideas"
+    refresh: "Refresh {meal} Ideas",
+    save: "Save recipe",
+    saved: "Saved recipes",
+    savedEmpty: "Your saved recipes will appear here.",
+    savedOk: "Recipe saved offline",
+    removeSaved: "Remove saved recipe",
+    saveError: "Could not save this recipe locally.",
+    removeError: "Could not remove this saved recipe.",
+    offlineNotice: "AI is unavailable, so a built-in recipe is shown. You can save it for offline access.",
+    offlineLabel: "Built-in offline recipe"
   },
   ar: {
     subtitle: "أكل واعي",
@@ -45,8 +62,44 @@ const translations = {
     method: "طريقة التحضير",
     wellness: "نصيحة صحية",
     nutritionInsight: "رؤية تغذوية",
-    refresh: "أفكار {meal} جديدة"
+    refresh: "أفكار {meal} جديدة",
+    save: "حفظ الوصفة",
+    saved: "الوصفات المحفوظة",
+    savedEmpty: "ستظهر وصفاتك المحفوظة هنا.",
+    savedOk: "حُفظت الوصفة دون إنترنت",
+    removeSaved: "حذف الوصفة المحفوظة",
+    saveError: "تعذر حفظ الوصفة محليًا. حاول مرة أخرى.",
+    removeError: "تعذر حذف الوصفة المحفوظة. حاول مرة أخرى.",
+    offlineNotice: "تعذر الوصول إلى الذكاء الاصطناعي؛ عرضنا وصفة جاهزة تعمل دون إنترنت ويمكنك حفظها.",
+    offlineLabel: "وصفة محلية دون إنترنت"
   }
+};
+
+const getOfflineRecipe = (type: 'Iftar' | 'Suhoor', lang: 'ar' | 'en'): RamadanRecipe => {
+  const recipes: Record<'ar' | 'en', Record<'Iftar' | 'Suhoor', RamadanRecipe[]>> = {
+    ar: {
+      Iftar: [
+        { name: 'شوربة العدس مع سلطة الزبادي', description: 'وجبة إفطار منزلية بسيطة تجمع الشوربة الدافئة مع الخضروات ومصدر بروتين خفيف.', ingredients: ['كوب عدس أحمر مغسول', 'بصلة صغيرة وجزرة مفرومتان', 'ملعقة زيت زيتون', '4 أكواب ماء أو مرق خضار', 'كمون وملح حسب الرغبة', 'كوب زبادي وخيار مفروم'], instructions: ['شوّح البصل والجزر بزيت الزيتون حتى يلين.', 'أضف العدس والماء والكمون واتركه حتى ينضج.', 'اخلط الشوربة حتى تصبح ناعمة، ثم اضبط التتبيل.', 'قدّمها مع سلطة الزبادي والخيار وماء للشرب.'], nutritionTips: 'ابدأ الإفطار بهدوء، واجعل الماء والخضروات جزءًا من الوجبة. عدّل الملح حسب احتياجك.' },
+        { name: 'دجاج بالخضار والأرز', description: 'طبق عائلي متوازن بمكونات مألوفة وسهل التحضير.', ingredients: ['قطعتان من صدر الدجاج', 'كوب أرز', 'كوسا وجزر وفلفل مقطع', 'ملعقة زيت زيتون', 'ثوم وبهارات حسب الرغبة', 'ماء للطهي'], instructions: ['اطه الأرز بالطريقة المعتادة.', 'قطّع الدجاج إلى قطع متساوية واطهه جيدًا في مقلاة.', 'أضف الخضروات والثوم وقلّب حتى تلين.', 'قدّم الدجاج والخضروات بجانب الأرز.'], nutritionTips: 'نوّع الخضروات وقدّم كمية مناسبة من الطعام دون استعجال.' }
+      ],
+      Suhoor: [
+        { name: 'شوفان بالزبادي والموز', description: 'سحور سريع يجمع الحبوب والفاكهة ومنتجات الألبان.', ingredients: ['نصف كوب شوفان', 'كوب زبادي أو حليب', 'موزة مقطعة', 'ملعقة مكسرات غير مملحة', 'قرفة حسب الرغبة'], instructions: ['اخلط الشوفان مع الزبادي أو الحليب.', 'أضف الموز والمكسرات والقرفة.', 'اتركه دقائق حتى يلين الشوفان ثم قدّمه.'], nutritionTips: 'اشرب الماء مع السحور، واختر مكونات تناسب احتياجاتك الغذائية.' },
+        { name: 'بيض وخبز أسمر مع الخضار', description: 'سحور بسيط بمصدر بروتين وخبز وخضروات طازجة.', ingredients: ['بيضتان', 'شريحتان خبز أسمر', 'خيار وطماطم', 'ملعقة صغيرة زيت زيتون', 'لبنة أو جبن حسب الرغبة'], instructions: ['اطه البيض جيدًا بالطريقة المفضلة.', 'قدّمه مع الخبز والخيار والطماطم.', 'أضف كمية مناسبة من اللبنة أو الجبن والماء.'], nutritionTips: 'اجمع بين البروتين والحبوب والخضروات، وقلّل الأطعمة شديدة الملوحة إذا كانت تزيد العطش.' }
+      ]
+    },
+    en: {
+      Iftar: [
+        { name: 'Red Lentil Soup with Cucumber Yogurt', description: 'A simple home-style meal with warm soup, vegetables and a light protein side.', ingredients: ['1 cup rinsed red lentils', '1 small onion and 1 carrot, chopped', '1 tbsp olive oil', '4 cups water or vegetable stock', 'Cumin and salt to taste', '1 cup yogurt with chopped cucumber'], instructions: ['Soften the onion and carrot in olive oil.', 'Add lentils, water and cumin; simmer until tender.', 'Blend until smooth and adjust seasoning.', 'Serve with cucumber yogurt and water.'], nutritionTips: 'Break your fast gently and include water and vegetables. Adjust salt to your needs.' },
+        { name: 'Chicken, Vegetable and Rice Bowl', description: 'A practical family meal made with familiar, easy-to-find ingredients.', ingredients: ['2 chicken breasts', '1 cup rice', 'Chopped zucchini, carrot and bell pepper', '1 tbsp olive oil', 'Garlic and seasoning to taste', 'Water for cooking'], instructions: ['Cook the rice as directed.', 'Cut chicken into even pieces and cook thoroughly in a pan.', 'Add vegetables and garlic; cook until tender.', 'Serve the chicken and vegetables over rice.'], nutritionTips: 'Vary the vegetables and enjoy a comfortable portion at an unhurried pace.' }
+      ],
+      Suhoor: [
+        { name: 'Banana Yogurt Oats', description: 'A quick suhoor combining grains, fruit and dairy.', ingredients: ['1/2 cup oats', '1 cup yogurt or milk', '1 sliced banana', '1 tbsp unsalted nuts', 'Cinnamon to taste'], instructions: ['Combine oats with yogurt or milk.', 'Top with banana, nuts and cinnamon.', 'Let stand until the oats soften, then serve.'], nutritionTips: 'Drink water with suhoor and choose ingredients that suit your dietary needs.' },
+        { name: 'Eggs, Whole-Grain Bread and Vegetables', description: 'A simple suhoor with protein, grains and fresh vegetables.', ingredients: ['2 eggs', '2 slices whole-grain bread', 'Cucumber and tomato', '1 tsp olive oil', 'Labneh or cheese, optional'], instructions: ['Cook the eggs thoroughly as preferred.', 'Serve with bread, cucumber and tomato.', 'Add a suitable portion of labneh or cheese and water.'], nutritionTips: 'Combine protein, grains and vegetables; limit very salty foods if they make you thirsty.' }
+      ]
+    }
+  };
+  const options = recipes[lang][type];
+  return options[Math.floor(Math.random() * options.length)];
 };
 
 const RecipePlannerView: React.FC<Props> = ({ lang }) => {
@@ -54,6 +107,56 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   const [recipe, setRecipe] = useState<RamadanRecipe | null>(null);
   const [loading, setLoading] = useState(false);
   const [shareSuccess, setShareSuccess] = useState(false);
+  const [savedRecipes, setSavedRecipes] = useState<LocalRecord<SavedRecipe>[]>([]);
+  const [savedRecipeIds, setSavedRecipeIds] = useState<Set<string>>(new Set());
+  const [saveMessage, setSaveMessage] = useState('');
+  const [recipeError, setRecipeError] = useState('');
+  const [recipeSource, setRecipeSource] = useState<'ai' | 'offline' | 'saved'>('ai');
+  const recipeRequestSequence = useRef(0);
+  
+  useEffect(() => {
+    let active = true;
+    listLocalRecords<SavedRecipe>('saved-recipes')
+      .then(records => {
+        if (!active) return;
+        setSavedRecipes(records);
+        setSavedRecipeIds(new Set(records.map(record => record.id)));
+      })
+      .catch(error => console.warn('Unable to load saved recipes:', error));
+    return () => { active = false; };
+  }, []);
+
+  const saveCurrentRecipe = async () => {
+    if (!recipe) return;
+    const id = `${mealType}:${recipe.name.trim().toLocaleLowerCase()}`;
+    setSaveMessage('');
+    try {
+      const record = await putLocalRecord<SavedRecipe>('saved-recipes', id, { mealType, recipe });
+      setSavedRecipes(previous => [record, ...previous.filter(item => item.id !== id)]);
+      setSavedRecipeIds(previous => new Set([...previous, id]));
+      setSaveMessage(t.savedOk);
+    } catch (error) {
+      console.warn('Unable to save recipe locally:', error);
+      setSaveMessage(t.saveError);
+    }
+  };
+
+  const removeSavedRecipe = async (id: string) => {
+    setSaveMessage('');
+    try {
+      await deleteLocalRecord('saved-recipes', id);
+      setSavedRecipes(previous => previous.filter(item => item.id !== id));
+      setSavedRecipeIds(previous => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
+    } catch (error) {
+      console.warn('Unable to remove saved recipe:', error);
+      setSaveMessage(t.removeError);
+    }
+  };
+
 
   const t = translations[lang];
   const isRtl = lang === 'ar';
@@ -82,16 +185,24 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
   }[mealType];
 
   const fetchRecipe = async (type: 'Iftar' | 'Suhoor' = mealType) => {
+    const requestId = ++recipeRequestSequence.current;
     setLoading(true);
     setRecipe(null);
+    setRecipeError('');
     setShareSuccess(false);
     try {
       const data = await getRecipeSuggestion(type, lang);
+      if (requestId !== recipeRequestSequence.current) return;
       setRecipe(data);
+      setRecipeSource('ai');
     } catch (error) {
-      console.error("Error fetching recipe:", error);
+      if (requestId !== recipeRequestSequence.current) return;
+      console.warn("AI recipe generation unavailable; using local recipe:", error);
+      setRecipe(getOfflineRecipe(type, lang));
+      setRecipeSource('offline');
+      setRecipeError(t.offlineNotice);
     } finally {
-      setLoading(false);
+      if (requestId === recipeRequestSequence.current) setLoading(false);
     }
   };
 
@@ -130,6 +241,7 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
 
   return (
     <div className={`space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 ${isRtl ? 'text-right' : ''}`}>
+      <WeeklyMealPlanner lang={lang} recipe={recipe} mealType={mealType} />
       <div className={`flex flex-col md:flex-row md:items-end justify-between gap-6 ${isRtl ? 'md:flex-row-reverse' : ''}`}>
         <div className={isRtl ? 'text-right' : 'text-left'}>
           <h2 className={`${theme.accentColor} font-bold tracking-widest uppercase text-sm mb-2 transition-colors duration-500`}>
@@ -166,6 +278,36 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
         </div>
       </div>
 
+      {savedRecipes.length > 0 && (
+        <section className="rounded-2xl border border-slate-700 bg-slate-800/30 p-4 space-y-3">
+          <h3 className="font-bold text-amber-300 flex items-center gap-2">
+            <BookmarkCheck size={17} /> {t.saved} ({savedRecipes.length})
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {savedRecipes.map(item => (
+              <div key={item.id} className="flex items-center gap-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => { setMealType(item.value.mealType); setRecipe(item.value.recipe); setRecipeSource('saved'); setRecipeError(''); setSaveMessage(''); }}
+                  className="text-sm text-slate-200 hover:text-amber-300"
+                >
+                  {item.value.recipe.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSavedRecipe(item.id)}
+                  aria-label={t.removeSaved}
+                  title={t.removeSaved}
+                  className="p-1 text-slate-500 hover:text-rose-400"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {!recipe && !loading && (
         <div className="bg-slate-800/40 border border-slate-700 rounded-[2.5rem] p-12 text-center group transition-all hover:bg-slate-800/60">
           <div className="relative mx-auto w-24 h-24 mb-8">
@@ -201,6 +343,8 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
         </div>
       )}
 
+      {recipeError && <div role="status" aria-live="polite" className="rounded-2xl border border-sky-400/20 bg-sky-400/10 px-5 py-3 text-sm text-sky-200">{recipeError}</div>}
+
       {recipe && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-in fade-in slide-in-from-bottom-6 duration-500">
           <div className="lg:col-span-2 space-y-8">
@@ -215,6 +359,15 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
                   <span className="text-xs font-bold uppercase tracking-[0.2em]">{t.perfectFor.replace('{meal}', theme.label)}</span>
                 </div>
 
+                <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void saveCurrentRecipe()}
+                  className="flex items-center gap-2 bg-slate-900/50 hover:bg-slate-900 text-amber-300 px-4 py-1.5 rounded-full border border-amber-400/20 transition-all text-xs font-bold"
+                >
+                  {savedRecipeIds.has(`${mealType}:${recipe.name.trim().toLocaleLowerCase()}`) ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                  <span>{t.save}</span>
+                </button>
                 <button 
                   onClick={handleShareRecipe}
                   className={`flex items-center space-x-2 space-x-reverse bg-slate-900/50 hover:bg-slate-900 text-slate-300 hover:text-white px-4 py-1.5 rounded-full border border-slate-700 transition-all text-xs font-bold uppercase tracking-wider group`}
@@ -231,7 +384,9 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
                     </>
                   )}
                 </button>
+                </div>
               </div>
+              {saveMessage && <p role="status" aria-live="polite" className={`text-xs mb-4 ${saveMessage === t.savedOk ? "text-emerald-300" : "text-rose-300"}`}>{saveMessage}</p>}
               
               <h2 className="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight relative z-10">{recipe.name}</h2>
               <p className="text-xl text-slate-400 leading-relaxed mb-12 font-light relative z-10">
