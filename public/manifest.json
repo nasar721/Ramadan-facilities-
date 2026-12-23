@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "مرافقك الرمضاني",
+  "short_name": "مرافقك",
+  "description": "رفيقك لتنظيم العبادة والمهام والوصفات في رمضان.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

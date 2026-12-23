@@ -34,7 +34,7 @@ const DailyInspirationView: React.FC<Props> = ({ lang }) => {
   const fetchInspiration = async () => {
     setLoading(true);
     try {
-      const data = await getDailyInspiration();
+      const data = await getDailyInspiration(lang);
       setInspiration(data);
     } catch (error) {
       console.error("Error fetching inspiration:", error);

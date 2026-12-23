@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, Book, BookOpen, ChevronLeft, ChevronRight, Sparkles, Loader2, Info, Play, Pause, Type, Plus, Minus, Bookmark, BookmarkCheck, Trash2, Settings2, ChevronDown, ChevronUp, AlertCircle, RefreshCcw } from 'lucide-react';
 import { Surah, Ayah } from '../types';
 import { explainAyah } from '../services/geminiService';
+import { getLocalRecord, putLocalRecord } from '../storage/localDatabase';
 
 interface BookmarkItem {
   surahNumber: number;
@@ -17,12 +18,62 @@ interface Props {
   lang: 'en' | 'ar';
 }
 
+interface ReadingProgress {
+  surah: Surah;
+  ayahNumberInSurah: number;
+  updatedAt: string;
+}
+
+interface CachedSurahData {
+  surah: Surah;
+  ayahs: Ayah[];
+  translationsAyahs: Ayah[];
+  cachedAt: string;
+}
+
+
 const ARABIC_FONTS = [
   { id: 'font-cairo', name: 'Cairo (Modern)', nameAr: 'خط القاهرة (عصري)' },
   { id: 'font-amiri', name: 'Amiri (Classic)', nameAr: 'الخط الأميري (كلاسيك)' },
   { id: 'font-reem', name: 'Reem Kufi (Stylized)', nameAr: 'ريم كوفي (مزخرف)' },
   { id: 'font-lateef', name: 'Lateef (Script)', nameAr: 'خط لطيف (رقيق)' },
 ];
+
+const safeReadLocal = (key: string): string | null => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+
+const safeWriteLocal = (key: string, value: string): void => {
+  try { localStorage.setItem(key, value); } catch (error) {
+    console.warn('Unable to persist Quran display preference:', error);
+  }
+};
+
+const readFontScale = (): number => {
+  const saved = Number(safeReadLocal('quranFontSizeScale'));
+  return Number.isFinite(saved) && saved >= 0.7 && saved <= 2 ? saved : 1;
+};
+
+const readFontFamily = (): string => {
+  const saved = safeReadLocal('quranFontFamily');
+  return ARABIC_FONTS.some(font => font.id === saved) ? saved! : 'font-cairo';
+};
+
+const isBookmarkItem = (value: unknown): value is BookmarkItem => {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<BookmarkItem>;
+  return Number.isInteger(item.surahNumber) && typeof item.surahName === 'string' &&
+    Number.isInteger(item.ayahNumberInSurah) && Number.isInteger(item.ayahAbsoluteNumber) &&
+    typeof item.text === 'string' && typeof item.translation === 'string';
+};
+
+const parseBookmarks = (raw: string | null): BookmarkItem[] => {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isBookmarkItem) : [];
+  } catch { return []; }
+};
 
 const translations = {
   en: {
@@ -104,48 +155,122 @@ const QuranView: React.FC<Props> = ({ lang }) => {
   const [audioLoadingId, setAudioLoadingId] = useState<number | null>(null);
   const [isSurahPlaying, setIsSurahPlaying] = useState(false);
 
-  const [fontSizeScale, setFontSizeScale] = useState(() => {
-    const saved = localStorage.getItem('quranFontSizeScale');
-    return saved ? parseFloat(saved) : 1.0;
-  });
+  const [fontSizeScale, setFontSizeScale] = useState(readFontScale);
+  const [fontFamily, setFontFamily] = useState(readFontFamily);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => parseBookmarks(safeReadLocal('quranBookmarks')));
+  const [bookmarksReady, setBookmarksReady] = useState(false);
+  const [readingProgress, setReadingProgress] = useState<ReadingProgress | null>(null);
 
-  const [fontFamily, setFontFamily] = useState(() => {
-    const saved = localStorage.getItem('quranFontFamily');
-    return saved || 'font-cairo'; 
-  });
+  useEffect(() => {
+    let active = true;
+    getLocalRecord<ReadingProgress>('reading-progress', 'last-read')
+      .then(async record => {
+        if (active && record?.value) {
+          const stored = record.value as ReadingProgress & { ayahNumber?: number };
+          const restored: ReadingProgress = {
+            surah: stored.surah,
+            ayahNumberInSurah: stored.ayahNumberInSurah ?? stored.ayahNumber ?? 1,
+            updatedAt: stored.updatedAt
+          };
+          setReadingProgress(restored);
+          if (stored.ayahNumberInSurah === undefined) {
+            await putLocalRecord('reading-progress', 'last-read', restored);
+          }
+        }
+      })
+      .catch(error => console.warn('Unable to restore Quran reading progress:', error));
+    return () => { active = false; };
+  }, []);
 
-  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>(() => {
-    const saved = localStorage.getItem('quranBookmarks');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const saveReadingProgress = async (surah: Surah, ayahNumberInSurah: number) => {
+    const progress: ReadingProgress = { surah, ayahNumberInSurah, updatedAt: new Date().toISOString() };
+    setReadingProgress(progress);
+    try {
+      await putLocalRecord('reading-progress', 'last-read', progress);
+    } catch (error) {
+      console.warn('Unable to save Quran reading progress:', error);
+    }
+  };
+
 
   const t = translations[lang] || translations.en;
   const isRtl = lang === 'ar';
 
   useEffect(() => {
-    localStorage.setItem('quranFontSizeScale', fontSizeScale.toString());
+    safeWriteLocal('quranFontSizeScale', fontSizeScale.toString());
   }, [fontSizeScale]);
 
   useEffect(() => {
-    localStorage.setItem('quranFontFamily', fontFamily);
+    safeWriteLocal('quranFontFamily', fontFamily);
   }, [fontFamily]);
 
   useEffect(() => {
-    localStorage.setItem('quranBookmarks', JSON.stringify(bookmarks));
-  }, [bookmarks]);
+    let active = true;
+
+    const restoreBookmarks = async () => {
+      try {
+        const savedRecord = await getLocalRecord<BookmarkItem[]>('preferences', 'quran-bookmarks');
+        if (!active) return;
+
+        if (Array.isArray(savedRecord?.value)) {
+          setBookmarks(savedRecord.value);
+        } else {
+          // Migrate the existing browser data once; never overwrite an IndexedDB copy.
+          const legacy = parseBookmarks(safeReadLocal('quranBookmarks'));
+          if (legacy.length > 0) {
+            setBookmarks(legacy);
+            await putLocalRecord('preferences', 'quran-bookmarks', legacy);
+          }
+        }
+      } catch (error) {
+        console.warn('Unable to restore Quran bookmarks from offline storage:', error);
+      } finally {
+        if (active) setBookmarksReady(true);
+      }
+    };
+
+    void restoreBookmarks();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bookmarksReady) return;
+    safeWriteLocal('quranBookmarks', JSON.stringify(bookmarks));
+    void putLocalRecord('preferences', 'quran-bookmarks', bookmarks).catch((error) => {
+      console.warn('Unable to save Quran bookmarks to offline storage:', error);
+    });
+  }, [bookmarks, bookmarksReady]);
 
   const fetchSurahs = useCallback(async () => {
     setLoading(true);
     setError(false);
+    let hasCachedIndex = false;
+    try {
+      const cached = await getLocalRecord<Surah[]>('quran-cache', 'surah-index');
+      if (Array.isArray(cached?.value) && cached.value.length === 114) {
+        setSurahs(cached.value);
+        setFilteredSurahs(cached.value);
+        hasCachedIndex = true;
+      }
+    } catch (cacheError) {
+      console.warn("Unable to read cached Quran index:", cacheError);
+    }
+
     try {
       const response = await fetch('https://api.alquran.cloud/v1/surah');
       if (!response.ok) throw new Error('Network response was not ok');
       const data = await response.json();
+      if (!Array.isArray(data.data) || data.data.length !== 114) {
+        throw new Error('The Quran index response was incomplete.');
+      }
       setSurahs(data.data);
       setFilteredSurahs(data.data);
-    } catch (error) {
-      console.error("Error fetching Quran index:", error);
-      setError(true);
+      await putLocalRecord('quran-cache', 'surah-index', data.data);
+    } catch (networkError) {
+      console.error("Error refreshing Quran index:", networkError);
+      if (!hasCachedIndex) setError(true);
     } finally {
       setLoading(false);
     }
@@ -166,7 +291,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     );
   }, [search, surahs]);
 
-  const fetchSurahContent = async (surah: Surah, targetAyahNumber?: number) => {
+  const fetchSurahContent = async (surah: Surah, targetAyahNumberInSurah?: number) => {
     setLoading(true);
     setError(false);
     setSelectedSurah(surah);
@@ -175,32 +300,62 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     stopAudio();
     setTafsirs({});
     setExpandedTafsirIds(new Set());
+
+    let hasCachedContent = false;
+    let scrollTargetAbsoluteNumber: number | undefined;
     try {
-      const arRes = await fetch(`https://api.alquran.cloud/v1/surah/${surah.number}`);
-      if (!arRes.ok) throw new Error('Arabic fetch failed');
-      const arData = await arRes.json();
-      setAyahs(arData.data.ayahs);
-
-      const enRes = await fetch(`https://api.alquran.cloud/v1/surah/${surah.number}/en.pickthall`);
-      if (!enRes.ok) throw new Error('Translation fetch failed');
-      const enData = await enRes.json();
-      setTranslationsAyahs(enData.data.ayahs);
-
-      if (targetAyahNumber) {
-        setTimeout(() => {
-            const element = document.getElementById(`ayah-${targetAyahNumber}`);
-            if (element) {
-              element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              element.classList.add('bg-amber-400/10');
-              setTimeout(() => element.classList.remove('bg-amber-400/10'), 3000);
-            }
-        }, 500);
+      const cached = await getLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`);
+      if (cached?.value && Array.isArray(cached.value.ayahs) &&
+          Array.isArray(cached.value.translationsAyahs) &&
+          cached.value.ayahs.length === surah.numberOfAyahs) {
+        setAyahs(cached.value.ayahs);
+        setTranslationsAyahs(cached.value.translationsAyahs);
+        scrollTargetAbsoluteNumber = cached.value.ayahs.find(item => item.numberInSurah === targetAyahNumberInSurah)?.number;
+        hasCachedContent = true;
+        await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
       }
-    } catch (error) {
-      console.error("Error fetching surah content:", error);
-      setError(true);
+    } catch (cacheError) {
+      console.warn("Unable to read cached Surah:", cacheError);
+    }
+
+    try {
+      const [arRes, enRes] = await Promise.all([
+        fetch(`https://api.alquran.cloud/v1/surah/${surah.number}`),
+        fetch(`https://api.alquran.cloud/v1/surah/${surah.number}/en.pickthall`)
+      ]);
+      if (!arRes.ok || !enRes.ok) throw new Error('Surah content fetch failed');
+      const [arData, enData] = await Promise.all([arRes.json(), enRes.json()]);
+      if (!Array.isArray(arData.data?.ayahs) ||
+          arData.data.ayahs.length !== surah.numberOfAyahs ||
+          !Array.isArray(enData.data?.ayahs) ||
+          enData.data.ayahs.length !== surah.numberOfAyahs) {
+        throw new Error('Surah content response was incomplete.');
+      }
+
+      setAyahs(arData.data.ayahs);
+      setTranslationsAyahs(enData.data.ayahs);
+      scrollTargetAbsoluteNumber = arData.data.ayahs.find((item: Ayah) => item.numberInSurah === targetAyahNumberInSurah)?.number;
+      await putLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`, {
+        surah,
+        ayahs: arData.data.ayahs,
+        translationsAyahs: enData.data.ayahs,
+        cachedAt: new Date().toISOString()
+      });
+      await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
+    } catch (networkError) {
+      console.error("Error fetching Surah content:", networkError);
+      if (!hasCachedContent) setError(true);
     } finally {
       setLoading(false);
+    }
+
+    if (targetAyahNumberInSurah) {
+      window.setTimeout(() => {
+        const element = scrollTargetAbsoluteNumber
+          ? document.getElementById(`ayah-${scrollTargetAbsoluteNumber}`)
+          : null;
+        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 500);
     }
   };
 
@@ -273,6 +428,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
   const handleToggleAudio = (ayah: Ayah) => {
     setIsSurahPlaying(false);
+    if (selectedSurah) void saveReadingProgress(selectedSurah, ayah.numberInSurah);
     playAyah(ayah);
   };
 
@@ -370,6 +526,20 @@ const QuranView: React.FC<Props> = ({ lang }) => {
 
   return (
     <div className={`space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 ${isRtl ? 'text-right' : ''}`}>
+      {!selectedSurah && viewMode === 'index' && readingProgress && (
+        <button
+          type="button"
+          onClick={() => fetchSurahContent(readingProgress.surah, readingProgress.ayahNumberInSurah)}
+          className="w-full flex items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-right hover:bg-amber-400/10 transition-colors"
+        >
+          <span>
+            <span className="block text-xs text-amber-300 mb-1">{isRtl ? 'متابعة القراءة من آخر موضع' : 'Continue where you left off'}</span>
+            <span className="font-bold text-white">{readingProgress.surah.name}</span>
+            <span className="block text-xs text-slate-400">{isRtl ? 'الآية' : 'Ayah'} {readingProgress.ayahNumber}</span>
+          </span>
+          <BookOpen className="text-amber-400 shrink-0" />
+        </button>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <h1 className="text-4xl font-bold text-white flex items-center gap-3">
@@ -508,7 +678,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
                                             <button 
                                                 onClick={() => {
                                                     const s = surahs.find(su => su.number === b.surahNumber);
-                                                    if (s) fetchSurahContent(s, b.ayahAbsoluteNumber);
+                                                    if (s) fetchSurahContent(s, b.ayahNumberInSurah);
                                                 }}
                                                 className="px-4 py-2 bg-amber-400 text-slate-900 rounded-full text-xs font-bold flex items-center gap-2"
                                             >
@@ -561,6 +731,11 @@ const QuranView: React.FC<Props> = ({ lang }) => {
           <div className="text-center space-y-4 mb-12">
             <h2 className="font-amiri text-5xl text-amber-200">{selectedSurah.name}</h2>
             <p className="text-xl text-slate-400 italic">"{selectedSurah.englishNameTranslation}"</p>
+            <p className="text-xs text-slate-500">
+              {isRtl
+                ? 'مصدر النص القرآني: AlQuran Cloud • الترجمة الإنجليزية: Mohammed Marmaduke William Pickthall'
+                : 'Quran text: AlQuran Cloud • English translation: Mohammed Marmaduke William Pickthall'}
+            </p>
           </div>
 
           <div className="space-y-12">
