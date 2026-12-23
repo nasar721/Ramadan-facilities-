@@ -267,7 +267,11 @@ const QuranView: React.FC<Props> = ({ lang }) => {
       }
       setSurahs(data.data);
       setFilteredSurahs(data.data);
-      await putLocalRecord('quran-cache', 'surah-index', data.data);
+      try {
+        await putLocalRecord('quran-cache', 'surah-index', data.data);
+      } catch (cacheWriteError) {
+        console.warn('Unable to cache Quran index; keeping the network result:', cacheWriteError);
+      }
     } catch (networkError) {
       console.error("Error refreshing Quran index:", networkError);
       if (!hasCachedIndex) setError(true);
@@ -335,12 +339,16 @@ const QuranView: React.FC<Props> = ({ lang }) => {
       setAyahs(arData.data.ayahs);
       setTranslationsAyahs(enData.data.ayahs);
       scrollTargetAbsoluteNumber = arData.data.ayahs.find((item: Ayah) => item.numberInSurah === targetAyahNumberInSurah)?.number;
-      await putLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`, {
-        surah,
-        ayahs: arData.data.ayahs,
-        translationsAyahs: enData.data.ayahs,
-        cachedAt: new Date().toISOString()
-      });
+      try {
+        await putLocalRecord<CachedSurahData>('quran-cache', `surah:${surah.number}`, {
+          surah,
+          ayahs: arData.data.ayahs,
+          translationsAyahs: enData.data.ayahs,
+          cachedAt: new Date().toISOString()
+        });
+      } catch (cacheWriteError) {
+        console.warn('Unable to cache Surah; keeping the network result:', cacheWriteError);
+      }
       await saveReadingProgress(surah, targetAyahNumberInSurah || 1);
     } catch (networkError) {
       console.error("Error fetching Surah content:", networkError);
