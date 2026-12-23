@@ -49,6 +49,8 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
   const [title, setTitle] = useState("");
   const [plan, setPlan] = useState<MealPlanItem[]>([]);
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
+  const shoppingRef = useRef<ShoppingItem[]>([]);
+  const shoppingWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const [shoppingName, setShoppingName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -71,7 +73,9 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
       if (!active) return;
       const current = plans.find(item => item.id === weekStart);
       setPlan(current?.value.items ?? []);
-      setShopping(lists.find(item => item.id === "main")?.value.items ?? []);
+      const savedShopping = lists.find(item => item.id === "main")?.value.items ?? [];
+      shoppingRef.current = savedShopping;
+      setShopping(savedShopping);
       setError("");
     }).catch(() => {
       if (active) setError(ar ? "تعذر تحميل بيانات التخطيط المحلية." : "Could not load local planning data.");
@@ -95,14 +99,19 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     }
   };
 
-  const saveShopping = async (items: ShoppingItem[]) => {
-    try {
-      await putLocalRecord<ShoppingList>("shopping-lists", "main", { items });
-      setShopping(items);
-      setError("");
-    } catch {
-      setError(ar ? "تعذر حفظ قائمة المشتريات." : "Could not save the shopping list.");
-    }
+  const saveShopping = (items: ShoppingItem[]) => {
+    // Update the in-memory source synchronously, then serialize writes so rapid taps cannot overwrite each other.
+    shoppingRef.current = items;
+    setShopping(items);
+    shoppingWriteQueue.current = shoppingWriteQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        await putLocalRecord<ShoppingList>("shopping-lists", "main", { items });
+        setError("");
+      })
+      .catch(() => {
+        setError(ar ? "تعذر حفظ قائمة المشتريات." : "Could not save the shopping list.");
+      });
   };
 
   const addMeal = () => {
@@ -115,17 +124,18 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
   const addShoppingItem = () => {
     const value = shoppingName.trim();
     if (!value) return;
-    void saveShopping([...shopping, { id: makeId(), name: value, checked: false }]);
+    void saveShopping([...shoppingRef.current, { id: makeId(), name: value, checked: false }]);
     setShoppingName("");
   };
 
   const addIngredients = () => {
     if (!recipe) return;
-    const existing = new Set(shopping.map(item => item.name.trim().toLocaleLowerCase()));
+    const currentShopping = shoppingRef.current;
+    const existing = new Set(currentShopping.map(item => item.name.trim().toLocaleLowerCase()));
     const additions = recipe.ingredients
       .filter(name => !existing.has(name.trim().toLocaleLowerCase()))
       .map(name => ({ id: makeId(), name, checked: false }));
-    if (additions.length) void saveShopping([...shopping, ...additions]);
+    if (additions.length) void saveShopping([...currentShopping, ...additions]);
   };
 
   const changeWeek = (offset: number) => setSelectedDate(addDays(selectedDate, offset * 7));
@@ -215,9 +225,9 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
         <div className="mt-3 space-y-2">
           {shopping.map(item => (
             <div key={item.id} className="flex items-center gap-3 rounded-lg bg-slate-800/50 px-3 py-2">
-              <button type="button" onClick={() => void saveShopping(shopping.map(entry => entry.id === item.id ? { ...entry, checked: !entry.checked } : entry))} aria-label={item.checked ? t.remaining : t.done} className={`flex h-5 w-5 items-center justify-center rounded border ${item.checked ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-500"}`}>{item.checked && <Check size={13} />}</button>
+              <button type="button" onClick={() => void saveShopping(shoppingRef.current.map(entry => entry.id === item.id ? { ...entry, checked: !entry.checked } : entry))} aria-label={item.checked ? t.remaining : t.done} className={`flex h-5 w-5 items-center justify-center rounded border ${item.checked ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-500"}`}>{item.checked && <Check size={13} />}</button>
               <span className={`flex-1 text-sm ${item.checked ? "text-slate-500 line-through" : "text-slate-200"}`}>{item.name}</span>
-              <button type="button" onClick={() => void saveShopping(shopping.filter(entry => entry.id !== item.id))} aria-label={t.remove} className="p-1 text-rose-300"><Trash2 size={15} /></button>
+              <button type="button" onClick={() => void saveShopping(shoppingRef.current.filter(entry => entry.id !== item.id))} aria-label={t.remove} className="p-1 text-rose-300"><Trash2 size={15} /></button>
             </div>
           ))}
           {shopping.length === 0 && <p className="py-2 text-xs text-slate-500">{ar ? "قائمة المشتريات فارغة." : "Your shopping list is empty."}</p>}
