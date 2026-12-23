@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Sparkles, RefreshCw, BookOpen, Quote } from 'lucide-react';
 import { getDailyInspiration } from '../services/geminiService';
 import { VerseInspiration } from '../types';
@@ -31,21 +31,24 @@ const DailyInspirationView: React.FC<Props> = ({ lang }) => {
   const t = translations[lang];
   const isRtl = lang === 'ar';
 
-  const fetchInspiration = async () => {
+  const requestId = useRef(0);
+  const fetchInspiration = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
     try {
       const data = await getDailyInspiration(lang);
-      setInspiration(data);
+      if (currentRequest === requestId.current) setInspiration(data);
     } catch (error) {
-      console.error("Error fetching inspiration:", error);
+      if (currentRequest === requestId.current) console.error("Error fetching inspiration:", error);
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  };
+  }, [lang]);
 
   useEffect(() => {
-    fetchInspiration();
-  }, []);
+    void fetchInspiration();
+    return () => { requestId.current += 1; };
+  }, [fetchInspiration]);
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
