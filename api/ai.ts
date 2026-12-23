@@ -81,7 +81,7 @@ async function execute(action: string, input: Record<string, unknown>): Promise<
     }
     const lang = input.lang === "en" ? "English" : "Arabic";
     const prompt = input.reflectionOnly === true
-      ? `قدّم تأملًا عامًا قصيرًا باللغة العربية حول المعنى العام للعبارة القرآنية المقدمة. لا تكرر نص الآية ولا تنشئ اقتباسات أو أحاديث أو مراجع أو أحكامًا شرعية. وضّح أن التأمل ليس تفسيرًا معتمدًا: ${ayahText} (سورة ${surahName}، الآية ${ayahNumber}).`
+      ? `قدّم تأملًا عامًا قصيرًا باللغة ${lang} حول المعنى العام للعبارة القرآنية المقدمة. لا تكرر نص الآية ولا تنشئ اقتباسات أو أحاديث أو مراجع أو أحكامًا شرعية. وضّح أن التأمل ليس تفسيرًا معتمدًا: ${ayahText} (سورة ${surahName}، الآية ${ayahNumber}).`
       : `قدّم شرحًا عامًا موجزًا باللغة ${lang} للآية المقدمة، دون اختلاق نصوص أو أحاديث أو مراجع. وضّح أن الإجابة مساعدة عامة وليست تفسيرًا معتمدًا أو فتوى، ووجّه إلى كتب التفسير الموثوقة: ${ayahText} (سورة ${surahName}، الآية ${ayahNumber}).`;
     const response = await client.models.generateContent({ model: "gemini-3-flash-preview", contents: prompt });
     return response.text || "";
