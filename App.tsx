@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Moon, 
   Sparkles, 
@@ -103,7 +103,7 @@ const App: React.FC = () => {
   const t = translations[lang];
   const isRtl = lang === 'ar';
 
-  const fetchHomeData = async () => {
+  const fetchHomeData = useCallback(async () => {
     setLoadingVerse(true);
     setVerseError(false);
     try {
@@ -115,11 +115,11 @@ const App: React.FC = () => {
     } finally {
       setLoadingVerse(false);
     }
-  };
+  }, [lang]);
 
   useEffect(() => {
     void fetchHomeData();
-  }, []);
+  }, [fetchHomeData]);
 
   const toggleLanguage = () => {
     setLang(prev => prev === 'en' ? 'ar' : 'en');
