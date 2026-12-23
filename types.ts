@@ -25,7 +25,9 @@ export enum AppSection {
   INSPIRATION = 'inspiration',
   QURAN = 'quran',
   GREETINGS = 'greetings',
-  RECIPES = 'recipes'
+  RECIPES = 'recipes',
+  PLANNER = 'planner',
+  PRAYER_TIMES = 'prayer-times'
 }
 
 export interface Surah {
