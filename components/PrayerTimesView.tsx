@@ -142,6 +142,34 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
   }, [loadTimes]);
 
 
+  // Refresh the schedule after local midnight, including when the app resumes from the background.
+  const observedDate = useRef(todayKey());
+  useEffect(() => {
+    const refreshForNewDay = () => {
+      if (document.visibilityState === "hidden") return;
+      const currentDate = todayKey();
+      if (currentDate === observedDate.current) return;
+      observedDate.current = currentDate;
+      setDay(null);
+      setLastUpdated("");
+      setRemindersActive(false);
+      setReminderMessage("");
+      void cancelTodayPrayerNotifications().catch(notificationError =>
+        console.warn("Unable to clear previous-day prayer reminders:", notificationError),
+      );
+      void loadTimes(location, true);
+    };
+
+    const intervalId = window.setInterval(refreshForNewDay, 60_000);
+    document.addEventListener("visibilitychange", refreshForNewDay);
+    window.addEventListener("focus", refreshForNewDay);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshForNewDay);
+      window.removeEventListener("focus", refreshForNewDay);
+    };
+  }, [loadTimes, location]);
+
   const enableTodayReminders = async () => {
     if (!day) return;
     setReminderMessage("");
@@ -168,16 +196,16 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
   };
 
   const saveLocation = async () => {
-    void cancelTodayPrayerNotifications().catch(notificationError => console.warn("Unable to cancel old prayer reminders:", notificationError));
-    setRemindersActive(false);
-    setReminderMessage("");
-
     const city = cityInput.trim();
     const country = countryInput.trim();
     if (!city || !country) {
       setError(isRtl ? "أدخل المدينة والدولة أولًا." : "Enter both city and country.");
       return;
     }
+
+    void cancelTodayPrayerNotifications().catch(notificationError => console.warn("Unable to cancel old prayer reminders:", notificationError));
+    setRemindersActive(false);
+    setReminderMessage("");
     const selected = { city, country };
     userSelectedLocation.current = true;
     // Do not leave the previous city's schedule visible or schedulable if this fetch fails.
