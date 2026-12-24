@@ -99,7 +99,16 @@ async function execute(action: string, input: Record<string, unknown>): Promise<
         poeticNote: { type: Type.STRING },
       }, ["arabicText", "englishText", "poeticNote"]),
     });
-    return JSON.parse(response.text || "{}");
+    const parsed: unknown = JSON.parse(response.text || "null");
+    if (
+      !parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+      typeof (parsed as any).arabicText !== "string" || !(parsed as any).arabicText.trim() ||
+      typeof (parsed as any).englishText !== "string" || !(parsed as any).englishText.trim() ||
+      typeof (parsed as any).poeticNote !== "string" || !(parsed as any).poeticNote.trim()
+    ) {
+      throw new Error("لم تُرجع خدمة التهنئة نصًا مكتملًا.");
+    }
+    return parsed;
   }
 
   if (action === "generateGreetingImage") {
