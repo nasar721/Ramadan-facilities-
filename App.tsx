@@ -56,8 +56,8 @@ const translations = {
     langToggle: "العربية",
     reflectionUnavailable: "تعذر تحميل تأمل اليوم. يمكنك المحاولة مجددًا أو متابعة بقية الأقسام.",
     retry: "إعادة المحاولة",
-    prayerFeature: "مواقيت الصلاة",
-    prayerFeatureDesc: "تابع مواقيت الصلاة واحفظ آخر بياناتك لاستخدامها دون اتصال."
+    prayerFeature: "Prayer times",
+    prayerFeatureDesc: "Check prayer times and keep the latest data available offline."
   },
   ar: {
     appName: "مرافق رمضان",
@@ -88,8 +88,8 @@ const translations = {
     langToggle: "English",
     reflectionUnavailable: "Today's reflection could not be loaded. Try again or continue using the other sections.",
     retry: "Try again",
-    prayerFeature: "Prayer times",
-    prayerFeatureDesc: "Check prayer times and keep the latest data available offline."
+    prayerFeature: "مواقيت الصلاة",
+    prayerFeatureDesc: "تابع مواقيت الصلاة واحفظ آخر بياناتك لاستخدامها دون اتصال."
   }
 };
 
@@ -126,7 +126,7 @@ const App: React.FC = () => {
   };
 
   const MobileBottomNav: React.FC = () => (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-950/80 backdrop-blur-lg border-t border-slate-800 z-50 flex justify-around items-center px-2 pb-safe pt-2">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 z-50 flex items-center gap-1 px-2 pb-safe pt-2 overflow-x-auto overscroll-x-contain">
       <BottomNavItem 
         active={activeSection === AppSection.HOME} 
         icon={<HomeIcon size={18} />} 
@@ -171,7 +171,7 @@ const App: React.FC = () => {
       />
       <button 
         onClick={toggleLanguage}
-        className="flex flex-col items-center justify-center p-2 text-amber-400 opacity-80"
+        className="flex flex-none flex-col items-center justify-center p-2 text-amber-400 opacity-80"
       >
         <Languages size={18} />
         <span className="text-[9px] mt-1 font-bold">{t.langToggle === 'English' ? 'EN' : 'عربي'}</span>
@@ -182,7 +182,7 @@ const App: React.FC = () => {
   const BottomNavItem: React.FC<{ active: boolean; icon: React.ReactNode; label: string; onClick: () => void }> = ({ active, icon, label, onClick }) => (
     <button 
       onClick={onClick}
-      className={`flex flex-col items-center justify-center p-1 min-w-[50px] transition-all duration-300 ${active ? 'text-amber-400' : 'text-slate-500'}`}
+      className={`flex flex-none flex-col items-center justify-center p-1 min-w-[50px] transition-all duration-300 ${active ? 'text-amber-400' : 'text-slate-500'}`}
     >
       <div className={`p-1 rounded-full ${active ? 'bg-amber-400/10' : ''}`}>
         {icon}
