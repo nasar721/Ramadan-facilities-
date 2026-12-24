@@ -47,10 +47,13 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     setType(mealType);
   }, [mealType]);
   const [title, setTitle] = useState("");
-  const [plan, setPlan] = useState<MealPlanItem[]>([]);\n  const planRef = useRef<MealPlanItem[]>([]);\n  const planWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const [plan, setPlan] = useState<MealPlanItem[]>([]);
+  const planRef = useRef<MealPlanItem[]>([]);
+  const planWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
   const shoppingRef = useRef<ShoppingItem[]>([]);
-  const shoppingWriteQueue = useRef<Promise<void>>(Promise.resolve());\n  const [shoppingLoaded, setShoppingLoaded] = useState(false);
+  const shoppingWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const [shoppingLoaded, setShoppingLoaded] = useState(false);
   const [shoppingName, setShoppingName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -72,10 +75,13 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     ]).then(([plans, lists]) => {
       if (!active) return;
       const current = plans.find(item => item.id === weekStart);
-      const loadedPlan = current?.value.items ?? [];\n      planRef.current = loadedPlan;\n      setPlan(loadedPlan);
+      const loadedPlan = current?.value.items ?? [];
+      planRef.current = loadedPlan;
+      setPlan(loadedPlan);
       const savedShopping = lists.find(item => item.id === "main")?.value.items ?? [];
       shoppingRef.current = savedShopping;
       setShopping(savedShopping);
+      setShoppingLoaded(true);
       setError("");
     }).catch(() => {
       if (active) setError(ar ? "تعذر تحميل بيانات التخطيط المحلية." : "Could not load local planning data.");
