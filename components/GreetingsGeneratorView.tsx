@@ -29,7 +29,9 @@ const translations = {
     thinking: "Thinking of the perfect words...",
     artGen: "Generating Art",
     optional: "Optional",
-    relations: ["Friend", "Mother", "Father", "Sibling", "Spouse", "Colleague", "Teacher"]
+    relations: ["Friend", "Mother", "Father", "Sibling", "Spouse", "Colleague", "Teacher"],
+    textError: "Could not generate greeting text. Check your connection and try again.",
+    imageError: "The greeting text is ready, but the artwork could not be generated. You can try again."
   },
   ar: {
     subtitle: "انشر البهجة",
@@ -51,7 +53,9 @@ const translations = {
     thinking: "نبحث عن أجمل الكلمات...",
     artGen: "جاري رسم اللوحة",
     optional: "اختياري",
-    relations: ["صديق", "أم", "أب", "أخ/أخت", "زوج/زوجة", "زميل", "معلم"]
+    relations: ["صديق", "أم", "أب", "أخ/أخت", "زوج/زوجة", "زميل", "معلم"],
+    textError: "تعذر إنشاء نص التهنئة. تحقق من الاتصال ثم حاول مجددًا.",
+    imageError: "تم إنشاء نص التهنئة، لكن تعذر إنشاء الصورة. يمكنك إعادة المحاولة."
   }
 };
 
@@ -86,6 +90,8 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isTextLoading, setIsTextLoading] = useState(false);
   const [isImageLoading, setIsImageLoading] = useState(false);
+  const [textError, setTextError] = useState(false);
+  const [imageError, setImageError] = useState(false);
   const [shareStatus, setShareStatus] = useState<'idle' | 'success' | 'error'>('idle');
 
   const t = translations[lang];
@@ -98,6 +104,8 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
     setGreeting(null);
     setImageUrl(null);
     setShareStatus('idle');
+    setTextError(false);
+    setImageError(false);
     
     setIsTextLoading(true);
     setIsImageLoading(true);
@@ -109,6 +117,7 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
       })
       .catch(err => {
         console.error("Error generating text:", err);
+        setTextError(true);
         setIsTextLoading(false);
       });
 
@@ -123,6 +132,7 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
       })
       .catch(err => {
         console.error("Error generating image:", err);
+        setImageError(true);
         setIsImageLoading(false);
       });
 
@@ -300,6 +310,7 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
             </div>
           ) : greeting ? (
             <div className="space-y-6 animate-in zoom-in-95 duration-500">
+              {imageError && <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">{t.imageError}</p>}
               <div 
                 className="relative group rounded-[2.5rem] overflow-hidden bg-slate-800 shadow-2xl flex items-center justify-center transition-all duration-500"
                 style={{ 
@@ -362,6 +373,8 @@ const GreetingsGeneratorView: React.FC<Props> = ({ lang }) => {
                 </button>
               </div>
             </div>
+          ) : textError ? (
+            <div role="alert" className="h-full min-h-[300px] flex items-center justify-center rounded-[2.5rem] border border-rose-400/20 bg-slate-800/30 p-8 text-center text-sm text-rose-200">{t.textError}</div>
           ) : (
             <div className="h-full min-h-[500px] flex flex-col items-center justify-center bg-slate-800/20 border-2 border-dashed border-slate-700 rounded-[2.5rem] p-12 text-center">
               <div className="w-20 h-20 bg-slate-800 rounded-full flex items-center justify-center mb-6 text-slate-600">
