@@ -49,6 +49,7 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
   const [period, setPeriod] = useState<'daily' | 'weekly'>('daily');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -78,7 +79,8 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
   const addTask = async (event: React.FormEvent) => {
     event.preventDefault();
     const cleanTitle = title.trim();
-    if (!cleanTitle) return;
+    if (!cleanTitle || saving) return;
+    setSaving(true);
     const id = editingId ?? (globalThis.crypto?.randomUUID?.() ?? `task-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     const existing = editingId ? tasks.find(item => item.id === editingId)?.value : undefined;
     const task: PlannerTask = { title: cleanTitle, date, period, completed: existing?.completed ?? false, createdAt: existing?.createdAt ?? new Date().toISOString() };
@@ -90,6 +92,7 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
       resetForm();
       setError('');
     } catch { setError(t.saveError); }
+    finally { setSaving(false); }
   };
 
   const toggleTask = async (record: LocalRecord<PlannerTask>) => {
@@ -175,7 +178,7 @@ const RamadanPlannerView: React.FC<Props> = ({ lang }) => {
           <label className="space-y-2 text-sm text-slate-400"><span>{lang === 'ar' ? 'نوع الهدف' : 'Goal type'}</span><select value={period} onChange={event => setPeriod(event.target.value as 'daily' | 'weekly')} className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-3 text-white"><option value="daily">{t.daily}</option><option value="weekly">{t.weekly}</option></select></label>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={!title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-400 px-6 py-3 font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50">{editingId ? <Check size={17} /> : <Plus size={17} />}{editingId ? t.update : t.save}</button>
+          <button type="submit" disabled={saving || !title.trim()} disabled={!title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-400 px-6 py-3 font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50">{editingId ? <Check size={17} /> : <Plus size={17} />}{editingId ? t.update : t.save}</button>
           {editingId && <button type="button" onClick={resetForm} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-600 px-5 py-3 font-semibold text-slate-300 hover:bg-slate-700"><X size={17} />{t.cancel}</button>}
         </div>
         {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
