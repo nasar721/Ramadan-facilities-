@@ -160,11 +160,12 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
 
 
   // Refresh the schedule after local midnight, including when the app resumes from the background.
-  const observedDate = useRef(todayKey());
+  const cityTimezone = day?.timezone;
+  const observedDate = useRef(cityTimezone ? dateInTimezone(cityTimezone) : todayKey());
   useEffect(() => {
     const refreshForNewDay = () => {
       if (document.visibilityState === "hidden") return;
-      const currentDate = todayKey();
+      const currentDate = cityTimezone ? dateInTimezone(cityTimezone) : todayKey();
       if (currentDate === observedDate.current) return;
       observedDate.current = currentDate;
       setDay(null);
@@ -185,7 +186,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       document.removeEventListener("visibilitychange", refreshForNewDay);
       window.removeEventListener("focus", refreshForNewDay);
     };
-  }, [loadTimes, location]);
+  }, [loadTimes, location, cityTimezone]);
 
   const enableTodayReminders = async () => {
     if (!day) return;
