@@ -131,7 +131,20 @@ async function execute(action: string, input: Record<string, unknown>): Promise<
         nutritionTips: { type: Type.STRING },
       }, ["name", "description", "ingredients", "instructions", "nutritionTips"]),
     });
-    return JSON.parse(response.text || "{}");
+    const parsed: unknown = JSON.parse(response.text || "null");
+    if (
+      !parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+      typeof (parsed as any).name !== "string" || !(parsed as any).name.trim() ||
+      typeof (parsed as any).description !== "string" || !(parsed as any).description.trim() ||
+      !Array.isArray((parsed as any).ingredients) || (parsed as any).ingredients.length === 0 ||
+      !(parsed as any).ingredients.every((item: unknown) => typeof item === "string" && item.trim()) ||
+      !Array.isArray((parsed as any).instructions) || (parsed as any).instructions.length === 0 ||
+      !(parsed as any).instructions.every((item: unknown) => typeof item === "string" && item.trim()) ||
+      typeof (parsed as any).nutritionTips !== "string" || !(parsed as any).nutritionTips.trim()
+    ) {
+      throw new Error("لم تُرجع خدمة الوصفات بيانات مكتملة.");
+    }
+    return parsed;
   }
 
   throw new Error("العملية المطلوبة غير مدعومة.");
@@ -149,6 +162,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     .map((value) => value.trim())
     .filter(Boolean);
   const allowedOrigins = new Set([
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
     "https://localhost",
     "capacitor://localhost",
     ...configuredOrigins,
