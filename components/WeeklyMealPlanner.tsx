@@ -47,10 +47,10 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     setType(mealType);
   }, [mealType]);
   const [title, setTitle] = useState("");
-  const [plan, setPlan] = useState<MealPlanItem[]>([]);
+  const [plan, setPlan] = useState<MealPlanItem[]>([]);\n  const planRef = useRef<MealPlanItem[]>([]);\n  const planWriteQueue = useRef<Promise<void>>(Promise.resolve());
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
   const shoppingRef = useRef<ShoppingItem[]>([]);
-  const shoppingWriteQueue = useRef<Promise<void>>(Promise.resolve());
+  const shoppingWriteQueue = useRef<Promise<void>>(Promise.resolve());\n  const [shoppingLoaded, setShoppingLoaded] = useState(false);
   const [shoppingName, setShoppingName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -72,7 +72,7 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     ]).then(([plans, lists]) => {
       if (!active) return;
       const current = plans.find(item => item.id === weekStart);
-      setPlan(current?.value.items ?? []);
+      const loadedPlan = current?.value.items ?? [];\n      planRef.current = loadedPlan;\n      setPlan(loadedPlan);
       const savedShopping = lists.find(item => item.id === "main")?.value.items ?? [];
       shoppingRef.current = savedShopping;
       setShopping(savedShopping);
@@ -83,20 +83,21 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
     return () => { active = false; };
   }, [weekStart, ar]);
 
-  const savePlan = async (items: MealPlanItem[]) => {
+  const savePlan = (items: MealPlanItem[]) => {
     const targetWeek = weekStart;
-    try {
-      await putLocalRecord<WeekPlan>("weekly-meal-plans", targetWeek, { weekStart: targetWeek, items });
-      // A completed write for an older week must not replace the currently displayed week.
-      if (activeWeekRef.current === targetWeek) {
-        setPlan(items);
-        setError("");
-      }
-    } catch {
-      if (activeWeekRef.current === targetWeek) {
-        setError(ar ? "تعذر حفظ الخطة. تحقق من مساحة التخزين ثم أعد المحاولة." : "Could not save the plan. Check local storage and try again.");
-      }
-    }
+    planRef.current = items;
+    setPlan(items);
+    planWriteQueue.current = planWriteQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        await putLocalRecord<WeekPlan>("weekly-meal-plans", targetWeek, { weekStart: targetWeek, items });
+        if (activeWeekRef.current === targetWeek) setError("");
+      })
+      .catch(() => {
+        if (activeWeekRef.current === targetWeek) {
+          setError(ar ? "تعذر حفظ الخطة. تحقق من مساحة التخزين ثم أعد المحاولة." : "Could not save the plan. Check local storage and try again.");
+        }
+      });
   };
 
   const saveShopping = (items: ShoppingItem[]) => {
@@ -207,7 +208,7 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
           {mealItems.map(item => (
             <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-800/50 p-3">
               <div><span className={`me-2 rounded-full px-2 py-1 text-xs ${item.mealType === "Iftar" ? "bg-amber-400/10 text-amber-300" : "bg-emerald-400/10 text-emerald-300"}`}>{item.mealType === "Iftar" ? t.iftar : t.suhoor}</span><span className="text-sm text-white">{item.title}</span></div>
-              <button type="button" onClick={() => void savePlan(plan.filter(entry => entry.id !== item.id))} aria-label={t.remove} className="rounded-lg p-2 text-rose-300 hover:bg-rose-400/10"><Trash2 size={16} /></button>
+              <button type="button" onClick={() => void savePlan(planRef.current.filter(entry => entry.id !== item.id))} aria-label={t.remove} className="rounded-lg p-2 text-rose-300 hover:bg-rose-400/10"><Trash2 size={16} /></button>
             </div>
           ))}
         </div>
@@ -216,18 +217,18 @@ const WeeklyMealPlanner: React.FC<Props> = ({ lang, recipe, mealType = "Iftar" }
       <div className="border-t border-slate-700 pt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-bold text-white"><ShoppingBasket className="text-emerald-300" size={20} />{t.shopping}</h3>
-          {recipe && <button type="button" onClick={addIngredients} className="flex items-center gap-2 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs text-emerald-200"><ListPlus size={15} />{t.addIngredients}</button>}
+          {recipe && <button type="button" onClick={addIngredients} disabled={!shoppingLoaded} className="flex items-center gap-2 rounded-lg border disabled:opacity-40 border-emerald-400/30 px-3 py-2 text-xs text-emerald-200"><ListPlus size={15} />{t.addIngredients}</button>}
         </div>
         <div className="flex gap-2">
-          <input value={shoppingName} onChange={event => setShoppingName(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addShoppingItem(); }} placeholder={t.item} className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white" />
-          <button type="button" onClick={addShoppingItem} disabled={!shoppingName.trim()} className="rounded-xl bg-emerald-500 px-4 font-bold text-slate-950 disabled:opacity-40">{t.addItem}</button>
+          <input value={shoppingName} onChange={event => setShoppingName(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addShoppingItem(); }} disabled={!shoppingLoaded} placeholder={t.item} className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-800 p-3 text-sm text-white" />
+          <button type="button" onClick={addShoppingItem} disabled={!shoppingLoaded || !shoppingName.trim()} className="rounded-xl bg-emerald-500 px-4 font-bold text-slate-950 disabled:opacity-40">{t.addItem}</button>
         </div>
         <div className="mt-3 space-y-2">
           {shopping.map(item => (
             <div key={item.id} className="flex items-center gap-3 rounded-lg bg-slate-800/50 px-3 py-2">
-              <button type="button" onClick={() => void saveShopping(shoppingRef.current.map(entry => entry.id === item.id ? { ...entry, checked: !entry.checked } : entry))} aria-label={item.checked ? t.remaining : t.done} className={`flex h-5 w-5 items-center justify-center rounded border ${item.checked ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-500"}`}>{item.checked && <Check size={13} />}</button>
+              <button type="button" onClick={() => void saveShopping(shoppingRef.current.map(entry => entry.id === item.id ? { ...entry, checked: !entry.checked } : entry))} disabled={!shoppingLoaded} aria-label={item.checked ? t.remaining : t.done} className={`flex h-5 w-5 items-center justify-center rounded border ${item.checked ? "border-emerald-400 bg-emerald-400 text-slate-950" : "border-slate-500"}`}>{item.checked && <Check size={13} />}</button>
               <span className={`flex-1 text-sm ${item.checked ? "text-slate-500 line-through" : "text-slate-200"}`}>{item.name}</span>
-              <button type="button" onClick={() => void saveShopping(shoppingRef.current.filter(entry => entry.id !== item.id))} aria-label={t.remove} className="p-1 text-rose-300"><Trash2 size={15} /></button>
+              <button type="button" onClick={() => void saveShopping(shoppingRef.current.filter(entry => entry.id !== item.id))} disabled={!shoppingLoaded} aria-label={t.remove} className="p-1 text-rose-300"><Trash2 size={15} /></button>
             </div>
           ))}
           {shopping.length === 0 && <p className="py-2 text-xs text-slate-500">{ar ? "قائمة المشتريات فارغة." : "Your shopping list is empty."}</p>}
