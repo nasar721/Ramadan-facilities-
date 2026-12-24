@@ -29,9 +29,16 @@ const todayKey = () => {
   const now = new Date();
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
 };
-const apiDate = () => {
-  const now = new Date();
-  return [String(now.getDate()).padStart(2, "0"), String(now.getMonth() + 1).padStart(2, "0"), now.getFullYear()].join("-");
+const apiDate = (date = todayKey()) => {
+  const [year, month, day] = date.split("-");
+  return [day, month, year].join("-");
+};
+const dateInTimezone = (timeZone: string): string => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 };
 const cleanTime = (value: unknown): string => typeof value === "string" ? value.split(" ")[0] : "";
 
@@ -70,13 +77,23 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ city: selected.city.trim(), country: selected.country.trim() });
-      const response = await fetch(`https://api.aladhan.com/v1/timingsByCity/${apiDate()}?${params.toString()}`, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error(`Prayer times service returned ${response.status}`);
-      const payload = await response.json();
-      if (payload?.code !== 200 || !payload?.data?.timings) throw new Error("Prayer times response was incomplete.");
+      const fetchForDate = async (date: string) => {
+        const response = await fetch(`https://api.aladhan.com/v1/timingsByCity/${apiDate(date)}?${params.toString()}`, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) throw new Error(`Prayer times service returned ${response.status}`);
+        const payload = await response.json();
+        if (payload?.code !== 200 || !payload?.data?.timings) throw new Error("Prayer times response was incomplete.");
+        return payload;
+      };
+      const deviceDate = todayKey();
+      let payload = await fetchForDate(deviceDate);
+      const timezone = payload.data.meta?.timezone;
+      const cityDate = typeof timezone === "string" && timezone
+        ? dateInTimezone(timezone)
+        : deviceDate;
+      if (cityDate !== deviceDate) payload = await fetchForDate(cityDate);
       const raw = payload.data.timings;
       const timings: PrayerTimes = {
         Fajr: cleanTime(raw.Fajr),
@@ -90,7 +107,7 @@ const PrayerTimesView: React.FC<{ lang: "ar" | "en" }> = ({ lang }) => {
       }
       if (requestId !== requestSequence.current) return;
       const record: CachedPrayerDay = {
-        dateKey: todayKey(),
+        dateKey: cityDate,
         location: selected,
         timings,
         timezone: payload.data.meta?.timezone,
