@@ -193,6 +193,17 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
     try {
       const data = await getRecipeSuggestion(type, lang);
       if (requestId !== recipeRequestSequence.current) return;
+      if (
+        !data || typeof data.name !== "string" || !data.name.trim() ||
+        typeof data.description !== "string" ||
+        !Array.isArray(data.ingredients) || data.ingredients.length === 0 ||
+        !data.ingredients.every(item => typeof item === "string" && item.trim()) ||
+        !Array.isArray(data.instructions) || data.instructions.length === 0 ||
+        !data.instructions.every(item => typeof item === "string" && item.trim()) ||
+        typeof data.nutritionTips !== "string"
+      ) {
+        throw new Error("Incomplete recipe response");
+      }
       setRecipe(data);
       setRecipeSource('ai');
     } catch (error) {
@@ -205,6 +216,16 @@ const RecipePlannerView: React.FC<Props> = ({ lang }) => {
       if (requestId === recipeRequestSequence.current) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    recipeRequestSequence.current += 1;
+    setLoading(false);
+    if (recipe) {
+      setRecipe(getOfflineRecipe(mealType, lang));
+      setRecipeSource('offline');
+      setRecipeError(translations[lang].offlineNotice);
+    }
+  }, [lang]);
 
   const handleToggle = (type: 'Iftar' | 'Suhoor') => {
     if (type === mealType && recipe) return;
