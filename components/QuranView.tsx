@@ -51,7 +51,7 @@ const safeWriteLocal = (key: string, value: string): void => {
 
 const readFontScale = (): number => {
   const saved = Number(safeReadLocal('quranFontSizeScale'));
-  return Number.isFinite(saved) && saved >= 0.7 && saved <= 2 ? saved : 1;
+  return Number.isFinite(saved) && saved >= 0.7 && saved <= 2.5 ? saved : 1;
 };
 
 const readFontFamily = (): string => {
@@ -192,6 +192,33 @@ const QuranView: React.FC<Props> = ({ lang }) => {
     }
   };
 
+
+  useEffect(() => {
+    if (!selectedSurah || ayahs.length === 0) return;
+
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter(entry => entry.isIntersecting)
+        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!visible) return;
+
+      const absoluteNumber = Number((visible.target as HTMLElement).dataset.ayahNumber);
+      const currentAyah = ayahs.find(item => item.number === absoluteNumber);
+      if (currentAyah) {
+        void saveReadingProgress(selectedSurah, currentAyah.numberInSurah);
+      }
+    }, { root: null, rootMargin: "-35% 0px -50% 0px", threshold: [0, 0.25, 0.5, 0.75] });
+
+    ayahs.forEach(ayah => {
+      const element = document.getElementById(`ayah-${ayah.number}`);
+      if (element) {
+        element.dataset.ayahNumber = String(ayah.number);
+        observer.observe(element);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [selectedSurah, ayahs]);
 
   const t = translations[lang] || translations.en;
   const isRtl = lang === 'ar';
