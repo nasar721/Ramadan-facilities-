@@ -570,7 +570,7 @@ const QuranView: React.FC<Props> = ({ lang }) => {
           <span>
             <span className="block text-xs text-amber-300 mb-1">{isRtl ? 'متابعة القراءة من آخر موضع' : 'Continue where you left off'}</span>
             <span className="font-bold text-white">{readingProgress.surah.name}</span>
-            <span className="block text-xs text-slate-400">{isRtl ? 'الآية' : 'Ayah'} {readingProgress.ayahNumber}</span>
+            <span className="block text-xs text-slate-400">{isRtl ? 'الآية' : 'Ayah'} {readingProgress.ayahNumberInSurah}</span>
           </span>
           <BookOpen className="text-amber-400 shrink-0" />
         </button>
